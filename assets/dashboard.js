@@ -699,6 +699,134 @@
     overlay.style.setProperty('--welcome-hue', hueOffset.toFixed(1));
   }
 
+const WELCOME_THEMES = ['midnight', 'sunset', 'ocean', 'frosted'];
+let lastWelcomeTheme = null;
+let welcomeMeteorAnims = [];
+let welcomeHeroTimer = null;
+let welcomeWasOpen = false;
+  
+function applyRandomWelcomeTheme(overlay) {
+  const pool = lastWelcomeTheme
+    ? WELCOME_THEMES.filter((t) => t !== lastWelcomeTheme)
+    : WELCOME_THEMES;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  lastWelcomeTheme = chosen;
+  overlay.dataset.welcomeTheme = chosen;
+}
+
+function stopWelcomeAnimation() {
+  for (const anim of welcomeMeteorAnims) {
+    try { anim.cancel(); } catch (_) {}
+  }
+  welcomeMeteorAnims = [];
+  clearTimeout(welcomeHeroTimer);
+  welcomeHeroTimer = null;
+}
+  
+function launchWelcomeMeteor(el, idx, initial) {
+  const overlay = $('welcome-overlay');
+  if (!overlay || overlay.hidden) return;
+  const rand = (min, max) => min + Math.random() * (max - min);
+  const angle = rand(27, 41);
+  const rad = (angle * Math.PI) / 180;
+  const vw = window.innerWidth || 1280;
+  const vh = window.innerHeight || 800;
+  const fromLeft = Math.random() < 0.35;
+  const startX = fromLeft ? -rand(40, 120) : rand(-vw * 0.05, vw * 0.85);
+  const startY = fromLeft ? rand(-vh * 0.05, vh * 0.55) : -rand(40, 120);
+  const dist = Math.hypot(vw, vh) * rand(0.95, 1.25);
+  const endX = startX + Math.cos(rad) * dist;
+  const endY = startY + Math.sin(rad) * dist;
+  const size = rand(11, 25);
+
+  el.style.left = '0px';
+  el.style.top = '0px';
+  el.style.width = size.toFixed(1) + 'px';
+  el.style.height = size.toFixed(1) + 'px';
+  el.style.setProperty('--m-size', size.toFixed(1) + 'px');
+  el.style.setProperty('--m-tail', (size * rand(6.2, 9.4)).toFixed(1) + 'px');
+  el.style.setProperty('--m-tail-h', rand(1.6, 3.4).toFixed(1) + 'px');
+  el.style.setProperty('--m-spin', rand(1.4, 3.2).toFixed(2) + 's');
+
+  const isFrosted = overlay.dataset.welcomeTheme === 'frosted';
+  const palette = isFrosted
+    ? [
+        ['#2563eb', 'rgba(37, 99, 235, 0.45)'],
+        ['#4f46e5', 'rgba(79, 70, 229, 0.45)'],
+        ['#0284c7', 'rgba(2, 132, 199, 0.45)'],
+        ['#7c3aed', 'rgba(124, 58, 237, 0.45)'],
+      ]
+    : [
+        ['#ffffff', 'rgba(255, 255, 255, 0.7)'],
+        ['#bae6fd', 'rgba(186, 230, 253, 0.7)'],
+        ['#fde68a', 'rgba(253, 230, 138, 0.65)'],
+        ['#fbcfe8', 'rgba(251, 207, 232, 0.65)'],
+      ];
+  const [mColor, mGlow] = palette[Math.floor(Math.random() * palette.length)];
+  el.style.setProperty('--m-color', mColor);
+  el.style.setProperty('--m-glow', mGlow);
+
+  const duration = rand(2300, 5300);
+  const delay = initial ? rand(0, 1800) : rand(80, 900);
+  const opacity = rand(0.58, 0.95);
+  const anim = el.animate(
+    [
+      { transform: `translate(${startX.toFixed(1)}px, ${startY.toFixed(1)}px) rotate(${angle.toFixed(2)}deg)`, opacity: 0 },
+      { opacity, offset: 0.12 },
+      { opacity, offset: 0.85 },
+      { transform: `translate(${endX.toFixed(1)}px, ${endY.toFixed(1)}px) rotate(${angle.toFixed(2)}deg)`, opacity: 0 },
+    ],
+    { duration, delay, easing: 'linear', fill: 'both' }
+  );
+  welcomeMeteorAnims.push(anim);
+  anim.onfinish = () => {
+    const i = welcomeMeteorAnims.indexOf(anim);
+    if (i !== -1) welcomeMeteorAnims.splice(i, 1);
+    if (!overlay.hidden) launchWelcomeMeteor(el, idx, false);
+  };
+}
+
+function startWelcomeAnimation(overlay) {
+  stopWelcomeAnimation();
+  applyRandomWelcomeTheme(overlay);
+
+  const heroStar = overlay.querySelector('.welcome-hero-star');
+  const dismissBtn = $('welcome-dismiss');
+  if (heroStar) {
+    heroStar.classList.remove('is-swooping', 'is-docked', 'is-twirling');
+    if (!heroStar.dataset.twirlBound) {
+      heroStar.dataset.twirlBound = '1';
+      heroStar.addEventListener('click', () => {
+        if (!heroStar.classList.contains('is-docked')) return;
+        heroStar.classList.remove('is-twirling');
+        void heroStar.offsetWidth;
+        heroStar.classList.add('is-twirling');
+        setTimeout(() => heroStar.classList.remove('is-twirling'), 640);
+      });
+    }
+  }
+  if (dismissBtn) dismissBtn.classList.remove('btn-sheen');
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (heroStar) heroStar.classList.add('is-docked');
+    return;
+  }
+
+  overlay.querySelectorAll('.welcome-meteor').forEach((el, i) => {
+    launchWelcomeMeteor(el, i, true);
+  });
+
+  if (heroStar) {
+    void heroStar.offsetWidth;
+    heroStar.classList.add('is-swooping');
+    welcomeHeroTimer = setTimeout(() => {
+      heroStar.classList.remove('is-swooping');
+      heroStar.classList.add('is-docked');
+      if (dismissBtn) dismissBtn.classList.add('btn-sheen');
+    }, 1160);
+  }
+}
+  
   // Replay is local to this WebView, never a reset of first-run/profile settings.
   function syncWelcome() {
     const overlay = $('welcome-overlay');
@@ -722,6 +850,13 @@
       }
       welcomeReturnFocus = null;
     }
+  if (!overlay.hidden && !welcomeWasOpen) {
+    welcomeWasOpen = true;
+    startWelcomeAnimation(overlay);
+  } else if (overlay.hidden && welcomeWasOpen) {
+    welcomeWasOpen = false;
+    stopWelcomeAnimation();
+  }
   }
 
   function replayWelcome() {
