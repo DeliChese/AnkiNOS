@@ -25,7 +25,7 @@ import aqt
 import aqt.update
 from aqt.addons import AddonsDialog
 from aqt.profiles import ProfileManager, VideoDriver
-from aqt.qt import QByteArray, QEventLoop, Qt, QTimer, sip
+from aqt.qt import QEventLoop, Qt, QTimer, sip
 
 aqt.update.check_for_update = lambda: None
 
@@ -495,16 +495,10 @@ def main():
     until("document.getElementById('note-list')?.childElementCount > 0", notebook.web)
     assert js("window.NOSTool.initial.note_id", notebook.web) == str(aqt.mw.reviewer.card.nid)
     if sys.platform == "win32":
-        from ctypes import addressof
-        from ctypes.wintypes import MSG
-
         assert not notebook.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         area = notebook.screen().availableGeometry()
         notebook.move(area.left() - notebook.width(), area.top() - notebook.height())
-        msg = MSG()
-        msg.message = study_tools_ui._WM_EXITSIZEMOVE
-        notebook.nativeEvent(QByteArray(b"windows_generic_MSG"), sip.voidptr(addressof(msg)))
-        wait(25)
+        wait(300)
         assert area.contains(notebook.frameGeometry()), "Notebook must stay within the available work area"
     editor_value = "Reviewer notebook draft"
     js(f"document.getElementById('note-title').value = {json.dumps(editor_value)}", notebook.web)

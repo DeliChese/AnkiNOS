@@ -4,7 +4,6 @@ from __future__ import annotations
 import html
 import json
 import os
-from ctypes.wintypes import MSG
 from pathlib import Path
 import re
 import sys
@@ -26,7 +25,6 @@ _installed = False
 _commands_action: QAction | None = None
 GENERAL_DECK_NAME = "Ghi chú chung"
 _TOOL_TITLES = {"palette": "Lệnh nhanh AnkiNOS", "workspace": "Sổ tay AnkiNOS"}
-_WM_EXITSIZEMOVE = 0x0232
 
 
 def _lang() -> str:
@@ -93,6 +91,7 @@ class ToolDialog(QDialog):
         if self._opaque_frameless:
             self._fit_timer = QTimer(self)
             self._fit_timer.setSingleShot(True)
+            self._fit_timer.setInterval(200)
             self._fit_timer.timeout.connect(self._fit_to_screen)
         if self._use_frameless:
             self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
@@ -152,12 +151,11 @@ class ToolDialog(QDialog):
             default_css=False,
         )
 
-    def nativeEvent(self, event_type, message):
-        if (getattr(self, "_opaque_frameless", False)
-                and event_type == b"windows_generic_MSG"
-                and MSG.from_address(int(message)).message == _WM_EXITSIZEMOVE):
-            self._fit_timer.start(0)
-        return super().nativeEvent(event_type, message)
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if self._opaque_frameless:
+            # Wait until geometry settles so the correction does not run on every drag step.
+            self._fit_timer.start()
 
     def _fit_to_screen(self):
         if self.closed or not self._opaque_frameless or not (screen := self.screen()):
