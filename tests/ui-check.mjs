@@ -779,13 +779,43 @@ try {
   assert.equal(await evaluate(`!document.getElementById('nos-app').hasAttribute('data-custom-ui') &&
     !document.getElementById('nos-app').dataset.cuiNavPlacement && !document.querySelector('.nos-cui-widget, .nos-cui-toolbox') &&
     document.querySelector('.greeting > #greeting-card').getClientRects().length > 0`), true, 'Deactivating must cleanly restore the built-in layout');
-  // Test first-run fullscreen frosted-glass Welcome Overlay show, screenshot & dismiss, plus short laptop viewports.
+  // First-run welcome: stable surface, isolated animation, stale snapshot, replay and reduced motion.
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);
   assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && getComputedStyle(document.getElementById('welcome-overlay')).position === 'fixed'`),true,'Welcome overlay must cover the viewport when not dismissed');
-  await new Promise(r => setTimeout(r, 320));
+  assert.equal(await evaluate(`(() => {
+    const overlay = document.getElementById('welcome-overlay');
+    const observer = new MutationObserver(() => {});
+    observer.observe(overlay, {attributes:true, attributeFilter:['hidden']});
+    const settings = window.AnkiNOS.getSettings();
+    for (let i=0;i<5;i++) window.AnkiNOS.receive({event:'settings',payload:{...settings,custom_greeting:'test '+i}});
+    window.AnkiNOS.receive({event:'settings',payload:settings});
+    const writes = observer.takeRecords().length;
+    observer.disconnect();
+    const style = getComputedStyle(overlay);
+    return writes === 0 && !overlay.hidden && style.animationName === 'none' && style.backdropFilter === 'none';
+  })()`),true,'Repeated settings must not invalidate or animate the fullscreen welcome surface');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:true,lite_mode:false,motion_preset:'fade'}})`);
+  assert.equal(await evaluate(`document.querySelectorAll('.welcome-meteor').length === 9 &&
+    getComputedStyle(document.querySelector('.welcome-meteor')).animationIterationCount === 'infinite' &&
+    getComputedStyle(document.querySelector('.welcome-hero-star')).animationIterationCount === '1'`),true,'Meteors loop; the hero star lands once');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:false}})`);
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.welcome-meteor')).display === 'none' &&
+    getComputedStyle(document.querySelector('.welcome-hero-star')).animationName === 'none'`),true,'Reduced motion must stop welcome animation');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:true}})`);
+  await new Promise(r => setTimeout(r, 2300));
   await shot('welcome-overlay.png');
   await click('#welcome-dismiss');
   assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Dismissing welcome overlay must persist');
+  await evaluate(`window.AnkiNOS.receive({event:'snapshot',payload:{...window.AnkiNOS.getSnapshot(),settings:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}}})`);
+  assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'A stale snapshot must not reopen a dismissed welcome');
+  await click('#guide-toggle');
+  await click('#guide-dialog [data-action="replay_welcome"]');
+  assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && !document.getElementById('guide-dialog').open && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Replay must not reset saved first-run status');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),whats_new_seen_version:'unseen-test'}})`);
+  assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden`),true,'Settings updates must not close a replay');
+  await click('#welcome-dismiss');
+  assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().whats_new_seen_version === 'unseen-test'`),true,'Replay must not mark release notes as read');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),whats_new_seen_version:window.AnkiNOS.getSettings().addon_version}})`);
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);
   await click('#welcome-open-guide');
   assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && document.getElementById('guide-dialog').open`),true,'Clicking Read User Guide on welcome overlay must dismiss overlay and open Guide');

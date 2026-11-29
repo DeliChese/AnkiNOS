@@ -29,6 +29,9 @@
   let pendingSettings = {};
   let settingsSyncFrame = 0;
   let lastAppliedSettings = '';
+  let welcomeReplay = false;
+  let welcomeDismissPending = null;
+  let welcomeReturnFocus = null;
   let lastSnapshotAt = 0;
   let heatmapDataKey = '';
   let libraryRenderedOnce = false;
@@ -662,6 +665,71 @@
             '--wall-scale': scale.toFixed(3)};
   }
 
+  // Replay is local to this WebView, never a reset of first-run/profile settings.
+  function syncWelcome() {
+    const overlay = $('welcome-overlay');
+    if (!overlay) return;
+    const show = welcomeReplay || state.settings.welcome_dismissed === false;
+    overlay.classList.toggle('welcome-static', state.settings.motion_preset === 'none');
+    // Avoid invalidating the fullscreen layer on every snapshot/settings echo.
+    if (overlay.hidden === !show) return;
+    if (show) {
+      welcomeReturnFocus = document.activeElement;
+      overlay.hidden = false;
+      $('welcome-dismiss')?.focus({preventScroll: true});
+    } else {
+      const restore = overlay.contains(document.activeElement);
+      overlay.hidden = true;
+      if (restore) {
+        const target = welcomeReturnFocus;
+        (target instanceof HTMLElement && target !== document.body && target.getClientRects().length
+          ? target : $('guide-toggle'))?.focus({preventScroll: true});
+      }
+      welcomeReturnFocus = null;
+    }
+  }
+
+  function replayWelcome() {
+    closePopups();
+    closeLibrary(false);
+    closeGuide(false);
+    closeAbout(false);
+    closeChangelog(false);
+    welcomeReplay = true;
+    syncWelcome();
+  }
+
+  function dismissWelcome() {
+    welcomeReplay = false;
+    if (state.settings.welcome_dismissed === false) {
+      const patch = {welcome_dismissed: true, ...(state.settings.addon_version
+        ? {whats_new_seen_version: state.settings.addon_version} : {})};
+      // A snapshot queued before save_ui can arrive before its settings echo.
+      if (native) welcomeDismissPending = patch;
+      saveUI(patch);
+    }
+    syncWelcome();
+  }
+
+  function mergeWelcomeSettings(incoming, event) {
+    const next = {...(incoming || {})};
+    if (welcomeDismissPending) {
+      if (event === 'settings' && next.welcome_dismissed === true) welcomeDismissPending = null;
+      else Object.assign(next, welcomeDismissPending);
+    }
+    // Snapshot data must not undo a completed welcome. A deliberate restore
+    // or reset can still set false via the authoritative settings event.
+    if (event === 'snapshot' && state.settings.welcome_dismissed === true &&
+        next.welcome_dismissed !== true) {
+      next.welcome_dismissed = true;
+      if (state.settings.whats_new_seen_version !== undefined)
+        next.whats_new_seen_version = state.settings.whats_new_seen_version;
+    }
+    if (next.welcome_dismissed === undefined && state.settings.welcome_dismissed !== undefined)
+      next.welcome_dismissed = state.settings.welcome_dismissed;
+    return next;
+  }
+
   function applySettings() {
     const s = state.settings;
     const layout = window.NOSLayout?.normalize(s.layout) || defaultLayout;
@@ -740,7 +808,7 @@
     window.NOSLayout?.changed();
     window.NOSPomodoro?.themeChanged();
 
-    if ($('welcome-overlay')) $('welcome-overlay').hidden = s.welcome_dismissed !== false;
+    syncWelcome();
     const ver = s.addon_version || '';
     const showUpdatePill = s.welcome_dismissed === true && !!ver && s.whats_new_seen_version !== ver && !s.update_notice_muted;
     if ($('update-pill')) $('update-pill').hidden = !showUpdatePill;
@@ -1376,7 +1444,7 @@
       snapshotPending=false;
       lastSnapshotAt = performance.now();
       state.snapshot = payload;
-      state.settings = payload.settings || {};
+      state.settings = mergeWelcomeSettings(payload.settings, event);
       if (settingsEditor) settingsDraft = {...state.settings, ...pendingSettings};
       fullscreenState(native ? !!payload.fullscreen : !!document.fullscreenElement);
       state.calendar ??= payload.today;
@@ -1385,8 +1453,8 @@
       $('connection').innerHTML = `<span class="status-dot"></span>${native ? 'Bộ sưu tập Anki' : 'Bản xem trước'}`;
       if ($('page-footnote')) $('page-footnote').textContent = native ? 'Dữ liệu từ bộ sưu tập Anki của bạn' : 'Dữ liệu minh họa · Mở Anki để dùng bộ sưu tập thật';
     } else if (event === 'settings') {
-      state.settings = payload;
-      if (settingsEditor) settingsDraft = {...payload, ...pendingSettings};
+      state.settings = mergeWelcomeSettings(payload, event);
+      if (settingsEditor) settingsDraft = {...state.settings, ...pendingSettings};
     }
     if (!state.snapshot) return;
     applySettings();
@@ -1601,13 +1669,14 @@
       toast(next ? 'Đã bật hiệu ứng mượt mà' : 'Đã tắt hiệu ứng mượt mà');
       return;
     }
-    if (action === 'dismiss_welcome') return saveUI({welcome_dismissed: true, ...(state.settings.addon_version ? {whats_new_seen_version: state.settings.addon_version} : {})});
+    if (action === 'replay_welcome') return replayWelcome();
+    if (action === 'dismiss_welcome') return dismissWelcome();
     if (action === 'welcome_guide') {
-      saveUI({welcome_dismissed: true, ...(state.settings.addon_version ? {whats_new_seen_version: state.settings.addon_version} : {})});
+      dismissWelcome();
       return openGuide('start');
     }
     if (action === 'welcome_settings') {
-      saveUI({welcome_dismissed: true, ...(state.settings.addon_version ? {whats_new_seen_version: state.settings.addon_version} : {})});
+      dismissWelcome();
       return openSettings();
     }
     if (action === 'copy_diagnostics') {
@@ -1686,7 +1755,7 @@
       }
       const nestedMenu=!$('add-menu').hidden;
       closePopups(true);$('heat-tooltip').hidden=$('chart-tooltip').hidden=true;
-      if($('welcome-overlay') && !$('welcome-overlay').hidden){event.preventDefault();saveUI({welcome_dismissed:true});}
+      if($('welcome-overlay') && !$('welcome-overlay').hidden){event.preventDefault();dismissWelcome();return;}
       if($('image-lightbox-dialog')?.open){event.preventDefault();closeLightbox();}
       if($('about-dialog')?.open){event.preventDefault();closeAbout();}
       if($('changelog-dialog')?.open){event.preventDefault();closeChangelog();}

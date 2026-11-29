@@ -1189,7 +1189,7 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   #nos-app .info-modal-head, #nos-app .info-modal-body, #nos-app .info-modal-foot, #nos-app .guide-tabs { padding-left: 14px; padding-right: 14px; }
 }
 
-/* ── First-run Fullscreen Frosted Welcome Overlay & short-viewport hardening ── */
+/* ── Stable first-run welcome: keep the fullscreen surface opaque and static. ── */
 #nos-app .welcome-overlay {
   position: fixed;
   inset: 0;
@@ -1197,43 +1197,15 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   display: grid;
   place-items: center;
   padding: 28px;
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--accent, #83b8ff) 16%, transparent), transparent 62%),
-    color-mix(in srgb, var(--theme-bg, #090e1a) 72%, transparent);
-  backdrop-filter: blur(28px) saturate(1.25);
-  -webkit-backdrop-filter: blur(28px) saturate(1.25);
-  animation: nos-welcome-in 480ms cubic-bezier(.22, 1, .36, 1) both;
+  overflow: auto;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--accent, #83b8ff) 18%, transparent), transparent 70%),
+    var(--theme-bg, #263a54);
 }
 #nos-app .welcome-overlay[hidden] { display: none; }
-#nos-app[data-color-mode="light"] .welcome-overlay {
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--accent, #477deb) 14%, transparent), transparent 62%),
-    color-mix(in srgb, var(--theme-bg, #eef3fc) 76%, transparent);
-}
-#nos-app:is(.lite-mode, .no-blur) .welcome-overlay {
-  background: color-mix(in srgb, var(--theme-bg, #090e1a) 95%, transparent);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-#nos-app[data-color-mode="light"]:is(.lite-mode, .no-blur) .welcome-overlay {
-  background: color-mix(in srgb, var(--theme-bg, #eef3fc) 96%, transparent);
-}
-#nos-app:is(.lite-mode, .reduce-motion) .welcome-overlay,
-#nos-app:is(.lite-mode, .reduce-motion) .welcome-stage > *,
-#nos-app:is(.lite-mode, .reduce-motion) .welcome-logo-mark {
-  animation: none !important;
-}
-@keyframes nos-welcome-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes nos-welcome-rise {
-  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.975); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-@keyframes nos-welcome-float {
-  0%, 100% { transform: translateY(0) scale(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #83b8ff) 28%, transparent); }
-  50% { transform: translateY(-2.5px) scale(1.03); box-shadow: 0 0 22px 2px color-mix(in srgb, var(--accent, #83b8ff) 36%, transparent); }
-}
 #nos-app .welcome-stage {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1242,14 +1214,85 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   gap: 20px;
   padding: 16px 12px;
 }
-#nos-app .welcome-stage > * {
-  animation: nos-welcome-rise 560ms cubic-bezier(.22, 1, .36, 1) both;
+/* Fixed-size decorative layer; only individual stars animate, never the overlay. */
+#nos-app .welcome-starfield {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
 }
-#nos-app .welcome-stage > :nth-child(1) { animation-delay: 40ms; }
-#nos-app .welcome-stage > :nth-child(2) { animation-delay: 110ms; }
-#nos-app .welcome-stage > :nth-child(3) { animation-delay: 185ms; }
-#nos-app .welcome-stage > :nth-child(4) { animation-delay: 260ms; }
-#nos-app .welcome-stage > :nth-child(5) { animation-delay: 335ms; }
+#nos-app .welcome-meteor {
+  position: absolute;
+  top: var(--y, -8%);
+  left: var(--x, 90%);
+  width: var(--size, 17px);
+  height: var(--size, 17px);
+  color: var(--accent, #83b8ff);
+  opacity: 0;
+  animation: nos-welcome-meteor var(--duration, 9s) linear var(--delay, 0s) infinite;
+}
+#nos-app .welcome-meteor .icon,
+#nos-app .welcome-hero-star .icon {
+  width: 100%;
+  height: 100%;
+  fill: color-mix(in srgb, var(--accent, #83b8ff) 42%, var(--text));
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+#nos-app .welcome-meteor::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 76px;
+  height: 2px;
+  transform: rotate(-55deg);
+  transform-origin: left center;
+  background: linear-gradient(90deg, currentColor, transparent);
+}
+#nos-app .welcome-meteor:nth-child(1) { --x: 9%; --y: -4%; --duration: 9s; --delay: -3s; --size: 13px; }
+#nos-app .welcome-meteor:nth-child(2) { --x: 33%; --y: -12%; --duration: 11s; --delay: -8s; }
+#nos-app .welcome-meteor:nth-child(3) { --x: 57%; --y: -6%; --duration: 8s; --delay: -1s; --size: 12px; }
+#nos-app .welcome-meteor:nth-child(4) { --x: 82%; --y: -10%; --duration: 12s; --delay: -6s; --size: 21px; }
+#nos-app .welcome-meteor:nth-child(5) { --x: 107%; --y: 9%; --duration: 10s; --delay: -2s; }
+#nos-app .welcome-meteor:nth-child(6) { --x: 116%; --y: 42%; --duration: 13s; --delay: -10s; --size: 23px; }
+#nos-app .welcome-meteor:nth-child(7) { --x: 72%; --y: -3%; --duration: 14s; --delay: -11s; --size: 11px; }
+#nos-app .welcome-meteor:nth-child(8) { --x: 98%; --y: 25%; --duration: 11s; --delay: -5s; --size: 14px; }
+#nos-app .welcome-meteor:nth-child(9) { --x: 46%; --y: -9%; --duration: 10s; --delay: -7s; --size: 15px; }
+@keyframes nos-welcome-meteor {
+  0% { opacity: 0; transform: translate3d(0, 0, 0); }
+  12% { opacity: .65; }
+  78% { opacity: .55; }
+  100% { opacity: 0; transform: translate3d(-55vw, 85vh, 0); }
+}
+#nos-app .welcome-hero-star {
+  position: absolute;
+  left: calc(100% + clamp(10px, 4vw, 62px));
+  top: 50%;
+  width: clamp(34px, 6vw, 86px);
+  height: clamp(34px, 6vw, 86px);
+  color: var(--accent, #83b8ff);
+  pointer-events: none;
+  transform: translateY(-50%);
+  animation: nos-welcome-land 2.2s cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes nos-welcome-land {
+  0% { opacity: 0; transform: translate3d(28vw, -65vh, 0) rotate(110deg) scale(.42); }
+  28% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, -50%, 0) rotate(0deg) scale(1); }
+}
+#nos-app:is(.lite-mode, .reduce-motion) .welcome-meteor,
+#nos-app .welcome-static .welcome-meteor { display: none; }
+#nos-app:is(.lite-mode, .reduce-motion) .welcome-hero-star,
+#nos-app .welcome-static .welcome-hero-star { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #nos-app .welcome-meteor { display: none; }
+  #nos-app .welcome-hero-star { animation: none !important; }
+}
+@media (max-width: 640px) {
+  #nos-app .welcome-hero-star { left: calc(100% + 8px); width: 34px; height: 34px; }
+}
 #nos-app .welcome-brand-pill {
   display: inline-flex;
   align-items: center;
@@ -1268,7 +1311,6 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   place-items: center;
   background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #83b8ff) 46%, var(--surface, #24334d)), color-mix(in srgb, var(--primary, #477deb) 34%, transparent));
   border: 1px solid color-mix(in srgb, var(--accent, #83b8ff) 56%, var(--edge));
-  animation: nos-welcome-float 4.8s ease-in-out 700ms infinite;
 }
 #nos-app .welcome-logo-mark .icon {
   width: 24px;
@@ -1304,6 +1346,7 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   color: color-mix(in srgb, var(--text) 85%, var(--muted));
 }
 #nos-app .welcome-cta-row {
+  position: relative;
   margin-top: 10px;
   display: flex;
   justify-content: center;
@@ -1355,11 +1398,6 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--blue, #83b8ff) 55%, var(--edge));
   color: var(--blue, var(--text));
-}
-@media (prefers-reduced-motion: reduce) {
-  #nos-app:not([data-animations="on"]) .welcome-overlay,
-  #nos-app:not([data-animations="on"]) .welcome-stage > *,
-  #nos-app:not([data-animations="on"]) .welcome-logo-mark { animation: none !important; }
 }
 @media (max-width: 640px) {
   #nos-app .welcome-stage { gap: 15px; }
