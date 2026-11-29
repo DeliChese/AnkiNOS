@@ -362,18 +362,45 @@ def main():
     col.add_note(note, did)
     aqt.mw.moveToState("deckBrowser")
     until("document.getElementById('library-footer-copy')?.textContent.includes('1 thẻ')")
-    # Statistics must reuse Anki's native Rust graph data, without opening a dialog.
+    # Include recent and archived answers, a deleted card, and a manual reschedule.
+    stats_cid = note.card_ids()[0]
+    stats_cutoff = col.sched.day_cutoff * 1000
+    stats_today = stats_cutoff - 86_400_000
+    stats_rows = [
+        (stats_today + 10_000, stats_cid, 3, 0),
+        (stats_cutoff - 365 * 86_400_000 + 10_000, stats_cid, 3, 1),
+        (stats_cutoff - 365 * 86_400_000 - 10_000, stats_cid, 3, 2),
+        (stats_cutoff - 400 * 86_400_000, 9_999_999_999_999, 3, 3),
+        (stats_today + 20_000, stats_cid, 0, 4),
+    ]
+    stats_insert = "INSERT INTO revlog VALUES (?, ?, 0, ?, 5, 1, 2500, 4000, ?)"
+    col.db.executemany(stats_insert, stats_rows)
     js("(()=>{document.getElementById('stats-toggle').click();return true})()")
     assert js("document.getElementById('stats-page').hidden") is False
+    stats_total = "document.getElementById('stats-review-total').textContent"
+    until(f"{stats_total} === '2'")
+    assert js("document.getElementById('stats-metric-scope').textContent.includes('toàn bộ bộ sưu tập')")
+    assert js("document.getElementById('stat-studied').textContent.includes('1 lượt')")
     until("document.querySelectorAll('#stats-report .stats-native-card').length >= 11")
     assert not js("document.getElementById('stats-loading').textContent.includes('Không thể')")
-    js("(()=>{const x=document.getElementById('stats-scope');x.value='collection';x.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
-    until("document.getElementById('stats-metric-scope').textContent.includes('toàn bộ bộ sưu tập')")
-    js("(()=>{const x=document.getElementById('stats-period');x.value='0';x.dispatchEvent(new Event('change',{bubbles:true}));return true})()")
-    until("document.getElementById('stats-metric-scope').textContent.includes('toàn bộ lịch sử')")
-    until("document.querySelectorAll('#stats-report .stats-native-card').length >= 11")
+    js("""document.querySelector('[data-stats-period="0"]').click()""")
+    until(f"{stats_total} === '4'")
+    until("""document.querySelector('[data-stats-section="reviews"] .stats-card-foot')?.textContent.includes('Tổng lượt ôn: 4 lượt ôn')""")
+    js(f"""(() => {{
+        document.getElementById('stats-search').value = 'cid:{stats_cid}';
+        document.getElementById('stats-search-form').requestSubmit();
+    }})()""")
+    until(f"{stats_total} === '3'")
+    js("document.getElementById('stats-search-reset').click()")
+    until(f"{stats_total} === '4'")
+    synced_row = (stats_cutoff - 401 * 86_400_000, stats_cid, 2, 1)
+    col.db.execute(stats_insert, *synced_row)
+    integration._sync_finished()
+    until(f"{stats_total} === '5'")
     js("(()=>{document.querySelector('.rail-main [data-action=page][data-value=home]').click();return true})()")
     assert js("document.getElementById('stats-page').hidden") is True
+    col.db.executemany("DELETE FROM revlog WHERE id = ?", [(row[0],) for row in [*stats_rows, synced_row]])
+    integration._sync_finished()
     # Exercise settings over the actual native bridge and check disk-backed config.
     js("(()=>{document.querySelector('[data-action=collapse_activity]').click();return true})()")
     wait(150)

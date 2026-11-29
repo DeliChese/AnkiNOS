@@ -30,8 +30,8 @@
   const native = app.dataset.native === 'true';
   const cache = new Map();
   let loading = false;
+  let requestId = 0;
   let collectionRevision, collectionDay, collectionSelectedDeck;
-  let metricData = null;
   let activePayload = null;
   let reportedKey = '';
   let renderedKey = '';
@@ -41,7 +41,7 @@
   // Deck chooser & search filter state
   let availableDecks = [];
   let selectedDeckId = '';
-  let selectedDeckName = 'Bộ thẻ hiện tại';
+  let selectedDeckName = '';
   let customSearch = null; // null => derive from scope ('deck:current' or '')
   let deckDraftId = '';
 
@@ -49,25 +49,28 @@
   const cardState = {
     future: { backlog: true, range: '1m' },
     calendar: { year: null },
-    reviews: { time: false, range: '1m' },
+    reviews: { time: false, range: null },
     counts: { separateInactive: true },
     intervals: { range: '95' },
     stability: { range: '95' },
     difficulty: { range: 'all' },
     retrievability: { range: 'all' },
     retention: { mode: 'all' },
-    hours: { range: '1y' },
-    buttons: { range: '1y' },
-    added: { range: '1m' },
+    hours: { range: null },
+    buttons: { range: null },
+    added: { range: null },
   };
 
-  const scope = () => $('stats-scope')?.value || 'deck';
+  const scope = () => $('stats-scope')?.value || 'collection';
   const days = () => Number($('stats-period')?.value ?? 365);
   const effectiveSearch = () => {
     if (customSearch !== null) return customSearch;
     return scope() === 'collection' ? '' : 'deck:current';
   };
-  const cacheKey = () => `${scope()}/${days()}/${selectedDeckId}/${effectiveSearch()}`;
+  const cacheKey = () => {
+    const search = effectiveSearch();
+    return JSON.stringify([scope(), days(), search, search ? selectedDeckId : '']);
+  };
 
   const getField = (object, key) => num(object?.[key]);
   const sum = arr => arr.reduce((total, n) => total + num(n), 0);
@@ -540,11 +543,10 @@
       }
     } else {
       const reviewCounts = g.reviews?.count || {};
-      const typeKeys = ['learn', 'relearn', 'young', 'mature', 'filtered'];
       for (const [k, obj] of Object.entries(reviewCounts)) {
         const off = Number(k);
         if (!Number.isInteger(off) || off > 0) continue;
-        const total = totals(obj, typeKeys);
+        const total = totals(obj, REVIEW_KEYS);
         if (total <= 0) continue;
         const d = shiftDay(baseDate, off);
         const y = d.getFullYear();
@@ -656,6 +658,34 @@
     { key: 'relearn', name: 'Học lại', color: '#e76f51' },
     { key: 'filtered', name: 'Lọc', color: '#a78bfa' },
   ];
+  const REVIEW_KEYS = REVIEW_TYPES.map(t => t.key);
+  const HISTORY_RANGES = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'Tất cả lịch sử']];
+  const HISTORY_DAYS = { '1m': 31, '3m': 90, '1y': 365 };
+  const reportRange = period => period === 0 ? 'all' : '1y';
+  const historyOptions = period => period === 0 ? HISTORY_RANGES : HISTORY_RANGES.slice(0, -1);
+
+  function firstHistoryDay(source, range) {
+    if (range !== 'all') return 1 - HISTORY_DAYS[range];
+    return Object.keys(source).reduce((first, key) => {
+      const day = Number(key);
+      return Number.isInteger(day) ? Math.min(first, day) : first;
+    }, 0);
+  }
+
+  function reviewHistory(g, range) {
+    const { count = {}, time = {} } = g.reviews || {};
+    const first = firstHistoryDay(count, range);
+    let reviews = 0, milliseconds = 0, studiedDays = 0;
+    for (const [key, values] of Object.entries(count)) {
+      const day = Number(key);
+      if (!Number.isInteger(day) || day < first || day > 0) continue;
+      const dailyReviews = totals(values, REVIEW_KEYS);
+      if (dailyReviews) studiedDays++;
+      reviews += dailyReviews;
+      milliseconds += totals(time[key], REVIEW_KEYS);
+    }
+    return { count, time, first, reviews, milliseconds, studiedDays };
+  }
 
   function formatDurationMinutes(totalMinutes) {
     if (totalMinutes >= 60) {
@@ -666,51 +696,16 @@
 
   function reviewSection(g, period) {
     const state = cardState.reviews;
-    if (period !== 0 && state.range === 'all') state.range = '1y';
-    const isTime = !!state.time;
-    const typeKeys = REVIEW_TYPES.map(t => t.key);
-    const countSource = g.reviews?.count || {};
-    const timeSource = g.reviews?.time || {};
-    const activeSource = isTime ? timeSource : countSource;
-
-    const countEntries = Object.entries(countSource)
-      .map(([k, v]) => [Number(k), v])
-      .filter(([k, v]) => Number.isInteger(k) && k <= 0 && totals(v, typeKeys) > 0);
-    const activeEntries = Object.entries(activeSource)
-      .map(([k, v]) => [Number(k), v])
-      .filter(([k]) => Number.isInteger(k) && k <= 0);
-    const countLookup = new Map(countEntries);
-    const timeEntries = Object.entries(timeSource)
-      .map(([k, v]) => [Number(k), v])
-      .filter(([k]) => Number.isInteger(k) && k <= 0);
-    const timeLookup = new Map(timeEntries);
-    const activeLookup = isTime ? timeLookup : countLookup;
-    const earliest = countEntries.length ? Math.min(0, ...countEntries.map(([k]) => k)) : 0;
-
-    let rangeLen = 31;
-    if (state.range === '3m') rangeLen = 91;
-    else if (state.range === '1y') rangeLen = 365;
-    else if (state.range === 'all') rangeLen = Math.min(12000, Math.max(1, -earliest + 1));
-    const minDay = -(rangeLen - 1);
-
+    const range = state.range ?? reportRange(period);
+    const isTime = state.time;
+    const { count, time, first, reviews: totalReviews, milliseconds, studiedDays: daysStudied } = reviewHistory(g, range);
+    const source = isTime ? time : count;
+    const rangeLen = 1 - first;
+    const totalMinutes = milliseconds / 60000;
     const rows = [];
-    let daysStudied = 0;
-    let totalReviews = 0;
-    let totalMinutes = 0;
-    for (let day = minDay; day <= 0; day++) {
-      const cntObj = countLookup.get(day);
-      const dayReviews = totals(cntObj, typeKeys);
-      if (dayReviews > 0) {
-        daysStudied++;
-        totalReviews += dayReviews;
-      }
-      const timeObj = timeLookup.get(day);
-      const dayMinutes = totals(timeObj, typeKeys) / 60000;
-      totalMinutes += dayMinutes;
-      const obj = activeLookup.get(day);
-      const values = Object.fromEntries(REVIEW_TYPES.map(k => [
-        k.key,
-        isTime ? getField(obj, k.key) / 60000 : getField(obj, k.key)
+    for (let day = first; day <= 0; day++) {
+      const values = Object.fromEntries(REVIEW_KEYS.map(key => [
+        key, getField(source[day], key) / (isTime ? 60000 : 1)
       ]));
       rows.push({
         x: day,
@@ -726,10 +721,9 @@
     const avgSecPerCard = totalReviews > 0 ? (totalMinutes * 60) / totalReviews : 0;
     const cardsPerMin = totalMinutes > 0 ? totalReviews / totalMinutes : 0;
 
-    const rangeOptions = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'tất cả']];
     const controls =
       checkToggle('reviews', 'time', 'Thời gian', isTime) +
-      radioGroup('reviews', 'range', rangeOptions, state.range);
+      radioGroup('reviews', 'range', historyOptions(period), range);
 
     const activeLang = window.NOSI18n?.language() || 'vi';
     const minTick = activeLang === 'en' ? 'm' : activeLang === 'zh-cn' ? '分' : 'p';
@@ -751,13 +745,13 @@
         `<span>Tổng thời gian: <strong>${formatDurationMinutes(totalMinutes)}</strong></span>` +
         `<span>Tổng lượt ôn: <strong>${fmtWhole(totalReviews)} lượt ôn</strong></span>` +
         `<span>Nếu học hàng ngày thì: <strong>${formatDurationMinutes(avgIfDaily)}/ngày</strong></span>` +
-        `<span>Số ngày trung bình đã học: <strong>${formatDurationMinutes(avgStudiedDays)}/ngày</strong></span>` +
+        `<span>Trung bình mỗi ngày có học: <strong>${formatDurationMinutes(avgStudiedDays)}/ngày</strong></span>` +
         avgAnswerHtml
       : `<span>Số ngày đã học: <strong>${fmtWhole(daysStudied)} trong ${fmtWhole(rangeLen)} (${studiedPct}%)</strong></span>` +
         `<span>Tổng lượt ôn: <strong>${fmtWhole(totalReviews)} lượt ôn</strong></span>` +
         (totalMinutes > 0 ? `<span>Tổng thời gian: <strong>${formatDurationMinutes(totalMinutes)}</strong></span>` : '') +
         `<span>Nếu học hàng ngày thì: <strong>${fmtWhole(Math.round(avgIfDaily))} thẻ ôn tập/ngày</strong></span>` +
-        `<span>Số ngày trung bình đã học: <strong>${fmtWhole(Math.round(avgStudiedDays))} thẻ ôn tập/ngày</strong></span>` +
+        `<span>Trung bình mỗi ngày có học: <strong>${fmtWhole(Math.round(avgStudiedDays))} thẻ ôn tập/ngày</strong></span>` +
         avgAnswerHtml;
 
     return frame(
@@ -1060,7 +1054,7 @@
         <th></th>
         <th class="stats-ret-young">Trẻ</th>
         <th class="stats-ret-mature">Trưởng thành</th>
-        <th>Tổng số thẻ</th>
+        <th>Tỷ lệ chung</th>
         <th>Số lượng</th>
       </tr></thead>
       <tbody>${rows}</tbody>
@@ -1082,12 +1076,9 @@
 
   // === SECTION 11: Chia nhỏ Theo giờ ===
   function hoursSection(g, period) {
-    const state = cardState.hours;
-    if (period !== 0 && state.range === 'all') state.range = '1y';
-    const rangeOptions = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'tất cả']];
-
+    const range = cardState.hours.range ?? reportRange(period);
     const fieldMap = { '1m': 'one_month', '3m': 'three_months', '1y': 'one_year', 'all': 'all_time' };
-    const source = g.hours?.[fieldMap[state.range]] || g.hours?.one_year || [];
+    const source = g.hours?.[fieldMap[range]];
     const arr = Array.isArray(source) ? source : [];
     const rollover = Number.isInteger(g.rollover_hour) ? ((g.rollover_hour % 24) + 24) % 24 : 0;
     const maxHour = Math.max(1, ...arr.map(d => getField(d, 'total')));
@@ -1108,10 +1099,11 @@
     });
     const totalReviews = sum(rows.map(r => r.value));
     const totalCorrect = sum(rows.map(r => r.correct));
-    const controls = radioGroup('hours', 'range', rangeOptions, state.range);
+    const controls = radioGroup('hours', 'range', historyOptions(period), range);
+    const caption = 'Tỷ lệ trả lời đạt theo giờ cho lượt học, ôn và học lại.';
 
     if (!totalReviews) {
-      return frame('hours', 'Chia nhỏ Theo giờ', 'Tỷ lệ ôn tập thành công mỗi giờ trong ngày', controls, emptyBox(), '', { wide: true });
+      return frame('hours', 'Chia nhỏ Theo giờ', caption, controls, emptyBox(), '', { wide: true });
     }
     const ratios = rows.map(r => (r.value > 0 ? (r.correct / r.value) * 100 : null));
     const plot = barPlot(rows, {
@@ -1122,19 +1114,16 @@
       tooltip: r => `${r.label}: ${fmtWhole(r.value)} lượt · Đúng ${fmtWhole(r.correct)} (${percent(r.correct, r.value - r.correct)})`,
     });
     const footer =
-      `<span>Tổng lượt ôn: <strong>${fmtWhole(totalReviews)} lượt</strong></span>` +
+      `<span>Lượt ôn trong biểu đồ: <strong>${fmtWhole(totalReviews)} lượt</strong></span>` +
       `<span>Tỷ lệ thành công chung: <strong>${percent(totalCorrect, totalReviews - totalCorrect)}</strong></span>`;
-    return frame('hours', 'Chia nhỏ Theo giờ', 'Tỷ lệ ôn tập thành công mỗi giờ trong ngày', controls, plot, footer, { wide: true });
+    return frame('hours', 'Chia nhỏ Theo giờ', caption, controls, plot, footer, { wide: true });
   }
 
   // === SECTION 12: Nút Trả lời ===
   function buttonsSection(g, period) {
-    const state = cardState.buttons;
-    if (period !== 0 && state.range === 'all') state.range = '1y';
-    const rangeOptions = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'tất cả']];
-
+    const range = cardState.buttons.range ?? reportRange(period);
     const fieldMap = { '1m': 'one_month', '3m': 'three_months', '1y': 'one_year', 'all': 'all_time' };
-    const source = g.buttons?.[fieldMap[state.range]] || g.buttons?.one_year || {};
+    const source = g.buttons?.[fieldMap[range]];
     const cats = [
       ['learning', 'Đang học'],
       ['young', 'Trẻ'],
@@ -1156,7 +1145,7 @@
       },
     }));
     const sumAll = sum(groups.map(gr => totals(gr.values, ['b0', 'b1', 'b2', 'b3'])));
-    const controls = radioGroup('buttons', 'range', rangeOptions, state.range);
+    const controls = radioGroup('buttons', 'range', historyOptions(period), range);
 
     const footerParts = groups.map(gr => {
       const again = gr.values.b0;
@@ -1177,35 +1166,21 @@
 
   // === SECTION 13: Đã thêm ===
   function addedSection(g, period) {
-    const state = cardState.added;
-    if (period !== 0 && state.range === 'all') state.range = '1y';
+    const range = cardState.added.range ?? reportRange(period);
     const source = g.added?.added || {};
-    const entries = Object.entries(source)
-      .map(([k, v]) => [Number(k), num(v)])
-      .filter(([k, v]) => Number.isInteger(k) && k <= 0 && v > 0);
-    const lookup = new Map(entries);
-    const earliest = entries.length ? Math.min(0, ...entries.map(([k]) => k)) : 0;
-
-    let rangeLen = 31;
-    if (state.range === '3m') rangeLen = 91;
-    else if (state.range === '1y') rangeLen = 365;
-    else if (state.range === 'all') rangeLen = Math.min(12000, Math.max(1, -earliest + 1));
-
-    const minDay = -(rangeLen - 1);
+    const minDay = firstHistoryDay(source, range);
     const rows = [];
     for (let day = minDay; day <= 0; day++) {
       rows.push({
         x: day,
         label: day === 0 ? 'Hôm nay (0)' : `${day} ngày`,
         axisLabel: String(day),
-        value: lookup.get(day) || 0,
+        value: num(source[day]),
         color: '#a78bfa',
       });
     }
     const total = sum(rows.map(r => r.value));
-    const controls = radioGroup('added', 'range', [
-      ['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'dòng đời bộ thẻ']
-    ], state.range);
+    const controls = radioGroup('added', 'range', historyOptions(period), range);
 
     const plot = total > 0
       ? barPlot(rows, {
@@ -1217,7 +1192,7 @@
       : emptyBox('KHÔNG CÓ DỮ LIỆU');
 
     const footer = total > 0
-      ? `<span>Tổng: <strong>${fmtWhole(total)} thẻ</strong></span><span>Trung bình: <strong>${fmt(total / rangeLen)} thẻ/ngày</strong></span>`
+      ? `<span>Tổng: <strong>${fmtWhole(total)} thẻ</strong></span><span>Trung bình: <strong>${fmt(total / (1 - minDay))} thẻ/ngày</strong></span>`
       : '';
     return frame('added', 'Đã thêm', 'Số thẻ mới bạn đã thêm.', controls, plot, footer);
   }
@@ -1283,8 +1258,7 @@
     }
     const deckLabel = $('stats-deck-name');
     if (deckLabel) {
-      const isCustom = !!(selectedDeckName && selectedDeckName !== 'Bộ thẻ hiện tại');
-      if (isCustom) deckLabel.setAttribute('data-i18n-skip', '');
+      if (selectedDeckName) deckLabel.setAttribute('data-i18n-skip', '');
       else deckLabel.removeAttribute('data-i18n-skip');
       deckLabel.textContent = selectedDeckName || 'Bộ thẻ hiện tại';
     }
@@ -1293,28 +1267,23 @@
   function scopeBannerText(payload) {
     const s = payload.scope;
     const period = payload.days;
-    const query = (payload.search ?? effectiveSearch()).trim();
+    const query = effectiveSearch();
     const deckLabel = payload.deck_name || selectedDeckName;
     let base;
     if (s === 'collection' && !query) {
       base = 'toàn bộ bộ sưu tập';
     } else if (s === 'deck' && (!query || query === 'deck:current')) {
-      base = deckLabel && deckLabel !== 'Bộ thẻ hiện tại'
+      base = deckLabel
         ? `bộ thẻ “${deckLabel}” và các bộ con`
         : 'bộ thẻ hiện tại và các bộ con';
     } else {
       base = `bộ lọc “${query || 'tất cả'}”`;
     }
-    return `Đang xem ${base} · ${period === 0 ? 'toàn bộ lịch sử' : '12 tháng'}`;
+    return `Đang xem ${base} · ${period === 0 ? 'toàn bộ lịch sử' : '12 tháng'}${native ? '' : ' · Dữ liệu minh họa'}`;
   }
 
   function render(payload) {
     activePayload = payload;
-    if (Array.isArray(payload.decks) && payload.decks.length) {
-      availableDecks = payload.decks;
-    }
-    if (payload.deck_id) selectedDeckId = String(payload.deck_id);
-    if (payload.deck_name) selectedDeckName = String(payload.deck_name);
     syncToolbarUI();
 
     const sections = buildSections(payload);
@@ -1325,9 +1294,10 @@
     const report = $('stats-report');
     report.replaceChildren();
     $('stats-metric-scope').textContent = scopeBannerText(payload);
+    $('stats-review-total').textContent = fmtWhole(reviewHistory(payload.data, reportRange(payload.days)).reviews);
 
-    // Update the numeric KPI cards immediately; graphs paint incrementally.
     updateMetricCards(payload);
+    $('stats-today-metrics').setAttribute('aria-busy', 'false');
     if (native) {
       $('stats-loading').hidden = false;
       $('stats-loading').textContent = 'Đang vẽ biểu đồ…';
@@ -1345,7 +1315,6 @@
         renderedKey = key;
         paintingKey = '';
         $('stats-loading').hidden = true;
-        if (!native) $('stats-metric-scope').textContent += ' · Dữ liệu minh họa';
       }
     };
     if (native) requestAnimationFrame(paintBatch);
@@ -1359,11 +1328,10 @@
       : Math.round(((current - previous) / previous) * 1000) / 10
   });
   const emptyDay = { reviews: 0, milliseconds: 0, correct: 0, tested: 0, passed: 0 };
-  const pacePerMin = (reviews, ms) => (reviews > 0 ? Math.round((reviews / Math.max(1, num(ms) / 60000)) * 10) / 10 : null);
+  const pacePerMin = (reviews, ms) => reviews > 0 && ms > 0 ? Math.round(reviews * 600000 / ms) / 10 : null;
 
   function updateMetricCards(payload) {
-    metricData = payload;
-    const g = payload?.data || {}, m = payload?.metrics;
+    const g = payload.data, m = payload.metrics;
     const t = g.today || {};
     const reviews = getField(t, 'answer_count'), ms = getField(t, 'answer_millis');
     const correct = getField(t, 'correct_count');
@@ -1409,9 +1377,8 @@
   function drawMetricCharts(g, m, now) {
     const charts = window.NOSMetricCharts;
     if (!charts) return;
-    if (!m?.days && !native) return;
-    const base = (m?.today || metricData?.today) ? new Date((m?.today || metricData?.today) + 'T12:00:00') : new Date();
-    const typeKeys = REVIEW_TYPES.map(k => k.key);
+    const today = m?.today || activePayload?.today;
+    const base = today ? new Date(today + 'T12:00:00') : new Date();
     const dayOf = i => {
       const date = isoDate(shiftDay(base, i - 13));
       if (i === 13) {
@@ -1425,8 +1392,8 @@
       const off = i - 13;
       return {
         date,
-        reviews: totals(g.reviews?.count?.[off], typeKeys),
-        milliseconds: totals(g.reviews?.time?.[off], typeKeys),
+        reviews: totals(g.reviews?.count?.[off], REVIEW_KEYS),
+        milliseconds: totals(g.reviews?.time?.[off], REVIEW_KEYS),
         correct: null, tested: 0, passed: 0,
       };
     };
@@ -1473,13 +1440,25 @@
     for (let i = -30; i < 0; i++) if (i % 3 === 0) futureMap[i] = 1 + Math.abs(i % 4);
     for (let i = 0; i <= 90; i++) futureMap[i] = Math.round(2 + 10 * Math.abs(Math.sin(i * 0.37)));
     const count = {}, time = {}, added = {};
-    for (let d = -364; d <= 0; d++) {
+    const first = days() === 0 ? -729 : -364;
+    for (let d = first; d <= 0; d++) {
       if (d % 3 === 0 || d > -15) {
         count[d] = { learn: 4 + ((d % 7) + 7) % 7, young: 11, mature: 7, relearn: 2, filtered: 0 };
         time[d] = { learn: 240000, young: 350000, mature: 245000, relearn: 60000, filtered: 0 };
       }
       if (d % 5 === 0) added[d] = Math.abs(d % 11) + 1;
     }
+    const baseDate = new Date();
+    const today = isoDate(baseDate);
+    const recentDays = Object.fromEntries(Array.from({ length: 14 }, (_, i) => {
+      const offset = i - 13;
+      const reviews = totals(count[offset], REVIEW_KEYS);
+      return [isoDate(shiftDay(baseDate, offset)), {
+        reviews,
+        milliseconds: totals(time[offset], REVIEW_KEYS),
+        correct: offset === 0 ? 20 : Math.floor(reviews * 0.8),
+      }];
+    }));
     const hourSeries = scale => Array.from({ length: 24 }, (_, i) => {
       const tot = Math.max(0, Math.round(scale * Math.sin(((i - 6) / 15) * Math.PI)));
       return { total: tot, correct: Math.round(tot * (0.82 + 0.12 * Math.sin(i))) };
@@ -1496,15 +1475,17 @@
     return {
       scope: scope(),
       days: days(),
+      today,
+      metrics: { today, days: recentDays, previous: recentDays[isoDate(shiftDay(baseDate, -1))] },
       search: effectiveSearch(),
       deck_id: activeDeck.id,
       deck_name: activeDeck.name,
       decks: previewDecks,
       data: {
         today: {
-          answer_count: 24, answer_millis: 960000, correct_count: 20,
-          mature_count: 12, mature_correct: 11,
-          learn_count: 7, review_count: 15, relearn_count: 2, early_review_count: 0,
+          answer_count: totals(count[0], REVIEW_KEYS), answer_millis: totals(time[0], REVIEW_KEYS), correct_count: 20,
+          mature_count: count[0].mature, mature_correct: 6,
+          learn_count: count[0].learn, review_count: count[0].young + count[0].mature, relearn_count: count[0].relearn,
         },
         future_due: { future_due: futureMap, daily_load: 28, have_backlog: true },
         reviews: { count, time },
@@ -1543,72 +1524,76 @@
     };
   }
 
-  function request(force = false) {
-    syncToolbarUI();
-    const key = cacheKey();
-    if (!force && cache.has(key)) {
-      loading = false;
-      if (renderedKey !== key && paintingKey !== key) render(cache.get(key));
-      return;
-    }
-    if (loading && reportedKey === key && !force) return;
+  function beginRequest(key) {
     loading = true;
     reportedKey = key;
     ++renderEpoch;
     renderedKey = '';
     paintingKey = '';
+    activePayload = null;
+    $('stats-review-total').textContent = '—';
+    $('stats-metric-scope').textContent = 'Đang tải dữ liệu Anki…';
+    $('stats-today-metrics').setAttribute('aria-busy', 'true');
+    $('stats-report').replaceChildren();
     $('stats-loading').hidden = false;
     $('stats-loading').textContent = 'Đang tổng hợp toàn bộ biểu đồ từ Anki…';
-    if (!force) $('stats-report').replaceChildren();
-    if (!native) {
-      const payload = preview();
-      cache.set(key, payload);
+    return ++requestId;
+  }
+
+  function request(force = false) {
+    syncToolbarUI();
+    const key = cacheKey();
+    if (force) cache.delete(key);
+    if (cache.has(key)) {
       loading = false;
-      render(payload);
+      if (renderedKey !== key && paintingKey !== key) render(cache.get(key));
+      return;
+    }
+    if (loading && reportedKey === key && !force) return;
+    const id = beginRequest(key);
+    if (!native) {
+      acceptPayload(preview());
       return;
     }
     if (typeof window.pycmd !== 'function') {
       loading = false;
+      $('stats-metric-scope').textContent = 'Chưa có dữ liệu';
       $('stats-loading').textContent = 'Cầu nối Anki chưa sẵn sàng. Nhấn Làm mới để thử lại.';
       return;
     }
-    const query = effectiveSearch();
-    const requestDeckId = (scope() === 'deck' && query === 'deck:current')
-      ? undefined
-      : (selectedDeckId || undefined);
     window.pycmd('nos:' + JSON.stringify({
       action: 'graphs',
       scope: scope(),
       days: days(),
-      search: query,
-      deck_id: requestDeckId,
+      search: effectiveSearch(),
+      request_id: id,
     }));
   }
 
+  function acceptPayload(payload) {
+    if (Array.isArray(payload.decks)) availableDecks = payload.decks;
+    if (payload.deck_id) selectedDeckId = String(payload.deck_id);
+    selectedDeckName = payload.deck_name || '';
+    cache.set(cacheKey(), payload);
+    loading = false;
+    if (!$('stats-page').hidden) render(payload);
+  }
+
   function receive(event, payload) {
-    if (event === 'graphs_error') {
-      loading = false;
-      $('stats-loading').hidden = false;
-      $('stats-loading').textContent = String(payload);
-      return;
-    }
-    if (event !== 'graphs' || !payload || !payload.data) return;
-    if (native && staleGraphs(payload)) {
+    if (!loading || payload?.request_id !== requestId) return;
+    if (reportedKey !== cacheKey() || (event === 'graphs' && staleGraphs(payload))) {
       loading = false;
       if (!$('stats-page').hidden) request(true);
       return;
     }
-    if (Array.isArray(payload.decks) && payload.decks.length) {
-      availableDecks = payload.decks;
+    if (event === 'graphs_error') {
+      loading = false;
+      $('stats-loading').hidden = false;
+      $('stats-loading').textContent = payload.message;
+      $('stats-metric-scope').textContent = 'Chưa có dữ liệu';
+    } else if (event === 'graphs' && payload.data) {
+      acceptPayload(payload);
     }
-    if (payload.deck_id) selectedDeckId = String(payload.deck_id);
-    if (payload.deck_name) selectedDeckName = String(payload.deck_name);
-    const key = `${payload.scope}/${payload.days}/${selectedDeckId}/${payload.search ?? effectiveSearch()}`;
-    cache.set(key, payload);
-    if (payload.scope !== scope() || Number(payload.days) !== days()) return;
-    if (payload.search !== undefined && payload.search !== effectiveSearch()) return;
-    loading = false;
-    if (!$('stats-page').hidden) render(payload);
   }
 
   // === Deck Chooser Dialog (Chọn Bộ thẻ) ===
@@ -1679,23 +1664,19 @@
     customSearch = 'deck:current';
     syncToolbarUI();
     cache.clear();
-    if (!native) {
+    if (!native || typeof window.pycmd !== 'function') {
       request(true);
       return;
     }
-    if (typeof window.pycmd === 'function') {
-      loading = true;
-      reportedKey = cacheKey();
-      $('stats-loading').hidden = false;
-      $('stats-loading').textContent = `Đang chuyển thống kê sang “${chosen.name}”…`;
-      window.pycmd('nos:' + JSON.stringify({
-        action: 'stats_select_deck',
-        deck_id: chosen.id,
-        scope: 'deck',
-        days: days(),
-        search: 'deck:current',
-      }));
-    }
+    const id = beginRequest(cacheKey());
+    window.pycmd('nos:' + JSON.stringify({
+      action: 'stats_select_deck',
+      deck_id: chosen.id,
+      scope: 'deck',
+      days: days(),
+      search: 'deck:current',
+      request_id: id,
+    }));
   }
 
   // === Event delegation for per-card controls & tooltips ===
@@ -1710,19 +1691,6 @@
         cardState[sec][field] = !cardState[sec][field];
       } else {
         cardState[sec][field] = radio.dataset.cardValue;
-      }
-      // If user picks "all" (tất cả / dòng đời) on a history-bounded card while global period is 12 months,
-      // automatically upgrade global period to all history (0) so Anki returns full totals.
-      if (
-        field === 'range' &&
-        cardState[sec][field] === 'all' &&
-        ['reviews', 'added', 'hours', 'buttons'].includes(sec) &&
-        days() !== 0
-      ) {
-        if ($('stats-period')) $('stats-period').value = '0';
-        syncToolbarUI();
-        request(false);
-        return;
       }
       rerenderCard(sec);
       return;
@@ -1780,29 +1748,25 @@
   // === Top Anki Filter Bar events ===
   document.querySelectorAll('[data-stats-scope]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const next = btn.dataset.statsScope;
-      if ($('stats-scope')) $('stats-scope').value = next;
-      customSearch = next === 'collection' ? '' : 'deck:current';
-      syncToolbarUI();
-      request(false);
+      $('stats-scope').value = btn.dataset.statsScope;
+      $('stats-scope').dispatchEvent(new Event('change'));
     });
   });
   document.querySelectorAll('[data-stats-period]').forEach(btn => {
     btn.addEventListener('click', () => {
       const next = btn.dataset.statsPeriod;
-      if ($('stats-period')) $('stats-period').value = next;
-      syncToolbarUI();
-      request(false);
+      if (String(days()) === next) return;
+      $('stats-period').value = next;
+      $('stats-period').dispatchEvent(new Event('change'));
     });
   });
 
   $('stats-scope')?.addEventListener('change', () => {
-    customSearch = scope() === 'collection' ? '' : 'deck:current';
-    syncToolbarUI();
+    customSearch = null;
     request(false);
   });
   $('stats-period')?.addEventListener('change', () => {
-    syncToolbarUI();
+    for (const section of ['reviews', 'hours', 'buttons', 'added']) cardState[section].range = null;
     request(false);
   });
 
@@ -1884,11 +1848,8 @@
   }
   function staleGraphs(payload) {
     const payloadDay = payload.today || payload.metrics?.today;
-    const wrongDeck = payload.scope === 'deck' && payload.search === 'deck:current' &&
-      collectionSelectedDeck && payload.deck_id && String(payload.deck_id) !== String(collectionSelectedDeck);
     return payload.revision < collectionRevision ||
-      (payloadDay && collectionDay && payloadDay < collectionDay) ||
-      !!wrongDeck;
+      (payloadDay && collectionDay && payloadDay < collectionDay);
   }
   function syncRevision(revision, today, selectedDeck) {
     const deckStr = selectedDeck ? String(selectedDeck) : collectionSelectedDeck;
@@ -1897,35 +1858,31 @@
     if (collectionRevision === revision && collectionDay === today && !deckChanged) return;
     if (Number.isInteger(revision)) collectionRevision = revision;
     if (today) collectionDay = today;
+    const deckFilterChanged = deckChanged && !!effectiveSearch() && selectedDeckId !== deckStr;
     if (deckChanged) {
       collectionSelectedDeck = deckStr;
-      if (effectiveSearch() === 'deck:current') {
-        selectedDeckId = deckStr;
-        const found = availableDecks.find(d => d.id === deckStr);
-        if (found) selectedDeckName = found.name;
-      }
+      selectedDeckId = deckStr;
+      selectedDeckName = availableDecks.find(d => d.id === deckStr)?.name || '';
+      syncToolbarUI();
     }
-    let invalidated = false;
+    let invalidated = deckFilterChanged;
     for (const [key, payload] of cache) {
-      if (!staleGraphs(payload)) continue;
+      if (!staleGraphs(payload) && !(deckChanged && payload.search && payload.deck_id !== deckStr)) continue;
       cache.delete(key);
-      if (key === cacheKey()) invalidated = true;
+      if (key === cacheKey() || payload === activePayload) invalidated = true;
     }
-    if (deckChanged && effectiveSearch() === 'deck:current') invalidated = true;
     if (!invalidated) return;
     ++renderEpoch;
     renderedKey = '';
     paintingKey = '';
     activePayload = null;
-    metricData = null;
     if (!loading && !$('stats-page').hidden) request(true);
   }
   function reload() {
-    cache.delete(cacheKey());
     request(true);
   }
   function refreshMetrics() {
-    if (metricData && app.dataset.page === 'stats') updateMetricCards(metricData);
+    if (activePayload && app.dataset.page === 'stats') updateMetricCards(activePayload);
   }
 
   $('stats-refresh')?.addEventListener('click', reload);

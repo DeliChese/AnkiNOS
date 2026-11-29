@@ -447,15 +447,52 @@
           <p>Tổng hợp dữ liệu học và toàn bộ nhóm biểu đồ của Anki, trình bày trong cùng một không gian.</p></div>
         <div class="stats-head-actions"><button type="button" class="subtle-button" data-action="guide" data-guide-tab="stats"><svg class="icon small"><use href="#i-info"/></svg>Hướng dẫn</button><button type="button" class="subtle-button" id="stats-save-pdf">Lưu PDF</button><button type="button" class="subtle-button" id="stats-refresh">Làm mới báo cáo</button></div>
       </header>
+      <div class="stats-anki-bar" role="region" aria-label="Bộ lọc thống kê Anki">
+        <div class="stats-filter-row">
+          <div class="stats-radio-group" role="radiogroup" aria-label="Phạm vi thống kê">
+            <button type="button" class="stats-radio-pill active" data-stats-scope="collection" role="radio" aria-checked="true">Bộ sưu tập</button>
+            <button type="button" class="stats-radio-pill" data-stats-scope="deck" role="radio" aria-checked="false">Bộ thẻ</button>
+          </div>
+          <button type="button" class="stats-deck-button" id="stats-deck-picker" aria-haspopup="dialog" aria-controls="stats-deck-dialog" title="Chọn bộ thẻ để xem thống kê">
+            <svg class="icon small" aria-hidden="true"><use href="#i-folder"/></svg>
+            <span class="stats-deck-prefix">Bộ thẻ:</span>
+            <strong id="stats-deck-name">Bộ thẻ hiện tại</strong>
+            <svg class="icon small" aria-hidden="true"><use href="#i-down"/></svg>
+          </button>
+          <div class="stats-radio-group" role="radiogroup" aria-label="Khoảng lịch sử thống kê">
+            <button type="button" class="stats-radio-pill active" data-stats-period="365" role="radio" aria-checked="true">12 tháng trước</button>
+            <button type="button" class="stats-radio-pill" data-stats-period="0" role="radio" aria-checked="false">Tất cả lịch sử</button>
+          </div>
+        </div>
+        <form class="stats-search-form" id="stats-search-form" role="search">
+          <label class="stats-search-box">
+            <svg class="icon small" aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="stats-search" type="search" placeholder="Lọc thẻ như Anki (vd: deck:current, tag:..., is:due, -is:suspended)…" autocomplete="off" spellcheck="false" aria-label="Bộ lọc tìm kiếm thẻ Anki">
+          </label>
+          <button type="submit" class="subtle-button stats-search-apply" id="stats-search-apply">Lọc</button>
+          <button type="button" class="subtle-button stats-search-reset" id="stats-search-reset" title="Đặt lại bộ lọc mặc định">Đặt lại</button>
+          <button type="button" class="subtle-button stats-browse-btn" id="stats-browse-query" title="Mở Trình duyệt thẻ Anki với bộ lọc này">Duyệt thẻ</button>
+        </form>
+        <div class="stats-native-filters stats-sr-selects" aria-hidden="true">
+          <label for="stats-scope">Phạm vi</label>
+          <select id="stats-scope" tabindex="-1" aria-label="Phạm vi thống kê"><option value="collection">Toàn bộ sưu tập</option><option value="deck">Bộ thẻ hiện tại</option></select>
+          <label for="stats-period">Lịch sử</label>
+          <select id="stats-period" tabindex="-1" aria-label="Khoảng thời gian thống kê"><option value="365">12 tháng</option><option value="0">Tất cả</option></select>
+        </div>
+        <div class="stats-period-summary" role="status">
+          <div><h2>Tổng lượt ôn</h2><p id="stats-metric-scope">Số liệu thực tế trong bộ sưu tập Anki</p></div>
+          <strong id="stats-review-total">—</strong>
+        </div>
+      </div>
+      <div class="stats-load-message" id="stats-loading" role="status">Chọn Thống kê để tải dữ liệu Anki.</div>
       <section class="stats-overview" aria-labelledby="stats-overview-title">
-        <div class="stats-section-caption"><div><h2 id="stats-overview-title">Tổng quan học tập</h2>
-          <p id="stats-metric-scope">Số liệu thực tế trong bộ sưu tập Anki</p></div></div>
-      <section class="stats-grid" aria-label="Thống kê ôn tập">
-        <article class="stat-card glass mint" id="card-retention"><span class="stat-icon"><svg class="icon"><use href="#i-target"/></svg></span><div class="stat-body"><span class="stat-label">Ghi nhớ <span>Retention</span></span><strong class="stat-value" id="stat-retention">—</strong><span class="stat-detail" id="retention-detail">Hôm nay</span><span class="stat-trend" id="trend-retention"></span></div><svg class="sparkline" id="spark-retention" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
-        <article class="stat-card glass lavender" id="card-pace"><span class="stat-icon"><svg class="icon"><use href="#i-bolt"/></svg></span><div class="stat-body"><span class="stat-label">Nhịp học <span>Pace</span></span><strong class="stat-value" id="stat-pace">— <small>lượt/phút</small></strong><span class="stat-detail" id="pace-detail">Tốc độ ôn hôm nay</span><span class="stat-trend" id="trend-pace"></span></div><svg class="sparkline" id="spark-pace" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
-        <article class="stat-card glass sky" id="card-time"><span class="stat-icon"><svg class="icon"><use href="#i-clock"/></svg></span><div class="stat-body"><span class="stat-label">Thời gian <span>Time</span></span><strong class="stat-value" id="stat-time">—</strong><span class="stat-detail">Thời gian trả lời hôm nay</span><span class="stat-trend" id="trend-time"></span></div><svg class="sparkline" id="spark-time" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
-        <article class="stat-card glass peach" id="card-studied"><span class="stat-icon"><svg class="icon"><use href="#i-layers"/></svg></span><div class="stat-body"><span class="stat-label">Đã ôn <span>Studied</span></span><strong class="stat-value" id="stat-studied">— <small>lượt</small></strong><span class="stat-detail" id="studied-detail">Hôm nay</span><span class="stat-trend" id="trend-studied"></span></div><svg class="sparkline" id="spark-studied" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
-      </section>
+        <div class="stats-section-caption"><h2 id="stats-overview-title">Tổng quan hôm nay</h2></div>
+        <section class="stats-grid" id="stats-today-metrics" aria-label="Thống kê ôn tập" aria-busy="true">
+          <article class="stat-card glass mint" id="card-retention"><span class="stat-icon"><svg class="icon"><use href="#i-target"/></svg></span><div class="stat-body"><span class="stat-label">Ghi nhớ <span>Retention</span></span><strong class="stat-value" id="stat-retention">—</strong><span class="stat-detail" id="retention-detail">Hôm nay</span><span class="stat-trend" id="trend-retention"></span></div><svg class="sparkline" id="spark-retention" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
+          <article class="stat-card glass lavender" id="card-pace"><span class="stat-icon"><svg class="icon"><use href="#i-bolt"/></svg></span><div class="stat-body"><span class="stat-label">Nhịp học <span>Pace</span></span><strong class="stat-value" id="stat-pace">— <small>lượt/phút</small></strong><span class="stat-detail" id="pace-detail">Tốc độ ôn hôm nay</span><span class="stat-trend" id="trend-pace"></span></div><svg class="sparkline" id="spark-pace" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
+          <article class="stat-card glass sky" id="card-time"><span class="stat-icon"><svg class="icon"><use href="#i-clock"/></svg></span><div class="stat-body"><span class="stat-label">Thời gian <span>Time</span></span><strong class="stat-value" id="stat-time">—</strong><span class="stat-detail">Thời gian trả lời hôm nay</span><span class="stat-trend" id="trend-time"></span></div><svg class="sparkline" id="spark-time" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
+          <article class="stat-card glass peach" id="card-studied"><span class="stat-icon"><svg class="icon"><use href="#i-layers"/></svg></span><div class="stat-body"><span class="stat-label">Đã ôn <span>Studied</span></span><strong class="stat-value" id="stat-studied">— <small>lượt</small></strong><span class="stat-detail" id="studied-detail">Hôm nay</span><span class="stat-trend" id="trend-studied"></span></div><svg class="sparkline" id="spark-studied" viewBox="0 0 160 62" role="img" tabindex="0"></svg></article>
+        </section>
 
       </section>
       <section class="study-insights" aria-labelledby="study-insights-title">
@@ -547,46 +584,7 @@
       </section>
 
       <section class="stats-native" aria-labelledby="stats-native-title">
-        <div class="stats-native-toolbar">
-          <div class="stats-native-heading">
-            <h2 id="stats-native-title">Phân tích chi tiết</h2>
-            <p>Đầy đủ toàn bộ biểu đồ thống kê gốc từ Anki. Chọn bộ thẻ, lọc thẻ bằng cú pháp Anki và lưu PDF trực tiếp.</p>
-          </div>
-          <div class="stats-anki-bar" role="region" aria-label="Bộ lọc thống kê Anki">
-            <div class="stats-filter-row">
-              <div class="stats-radio-group" role="radiogroup" aria-label="Phạm vi thống kê">
-                <button type="button" class="stats-radio-pill active" data-stats-scope="deck" role="radio" aria-checked="true">Bộ thẻ</button>
-                <button type="button" class="stats-radio-pill" data-stats-scope="collection" role="radio" aria-checked="false">Bộ sưu tập</button>
-              </div>
-              <button type="button" class="stats-deck-button" id="stats-deck-picker" aria-haspopup="dialog" aria-controls="stats-deck-dialog" title="Chọn bộ thẻ để xem thống kê">
-                <svg class="icon small" aria-hidden="true"><use href="#i-folder"/></svg>
-                <span class="stats-deck-prefix">Bộ thẻ:</span>
-                <strong id="stats-deck-name">Bộ thẻ hiện tại</strong>
-                <svg class="icon small" aria-hidden="true"><use href="#i-down"/></svg>
-              </button>
-              <div class="stats-radio-group" role="radiogroup" aria-label="Khoảng lịch sử thống kê">
-                <button type="button" class="stats-radio-pill active" data-stats-period="365" role="radio" aria-checked="true">12 tháng trước</button>
-                <button type="button" class="stats-radio-pill" data-stats-period="0" role="radio" aria-checked="false">Tất cả lịch sử</button>
-              </div>
-            </div>
-            <form class="stats-search-form" id="stats-search-form" role="search">
-              <label class="stats-search-box">
-                <svg class="icon small" aria-hidden="true"><use href="#i-search"/></svg>
-                <input id="stats-search" type="search" value="deck:current" placeholder="Lọc thẻ như Anki (vd: deck:current, tag:..., is:due, -is:suspended)…" autocomplete="off" spellcheck="false" aria-label="Bộ lọc tìm kiếm thẻ Anki">
-              </label>
-              <button type="submit" class="subtle-button stats-search-apply" id="stats-search-apply">Lọc</button>
-              <button type="button" class="subtle-button stats-search-reset" id="stats-search-reset" title="Đặt lại bộ lọc mặc định">Đặt lại</button>
-              <button type="button" class="subtle-button stats-browse-btn" id="stats-browse-query" title="Mở Trình duyệt thẻ Anki với bộ lọc này">Duyệt thẻ</button>
-            </form>
-            <div class="stats-native-filters stats-sr-selects" aria-hidden="true">
-              <label for="stats-scope">Phạm vi</label>
-              <select id="stats-scope" tabindex="-1" aria-label="Phạm vi thống kê"><option value="deck">Bộ thẻ hiện tại</option><option value="collection">Toàn bộ sưu tập</option></select>
-              <label for="stats-period">Lịch sử</label>
-              <select id="stats-period" tabindex="-1" aria-label="Khoảng thời gian thống kê"><option value="365">12 tháng</option><option value="0">Tất cả</option></select>
-            </div>
-          </div>
-        </div>
-        <div class="stats-load-message" id="stats-loading" role="status">Chọn Thống kê để tải dữ liệu Anki.</div>
+        <h2 class="stats-section-caption" id="stats-native-title">Phân tích chi tiết</h2>
         <div id="stats-report" class="stats-report" aria-live="polite"></div>
         <div id="stats-tooltip" class="stats-tooltip" role="tooltip" hidden></div>
       </section>
@@ -1506,7 +1504,7 @@
             <div class="guide-cards">
               <article class="guide-card">
                 <h3>Thống kê gốc từ Anki &amp; Xuất PDF</h3>
-                <p>Toàn bộ 13 nhóm biểu đồ (Tương lai, Lịch, Độ ổn định, Khả năng nhớ, True Retention…) được vẽ trực tiếp từ dữ liệu gốc của Anki. Nhấn Lưu PDF để xuất báo cáo nền trắng sắc nét.</p>
+                <p>Chọn 12 tháng trước hoặc Tất cả lịch sử để xem tổng lượt ôn của bộ sưu tập, bộ thẻ hoặc bộ lọc hiện tại. Mỗi lần trả lời thẻ được tính là một lượt ôn. Lịch hiển thị theo năm dương lịch. Nhấn Lưu PDF để xuất báo cáo.</p>
               </article>
               <article class="guide-card">
                 <h3>Điều đáng chú ý (Insights)</h3>

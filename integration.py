@@ -1179,87 +1179,99 @@ def open_daily_schedule() -> None:
         refresh()
 
 
+def _stats_error(message: str, request_id: int | None) -> None:
+    send("graphs_error", message if request_id is None else {"request_id": request_id, "message": message})
+
+
 def _stats_graphs(
     scope: str,
     days: int,
     search: str | None = None,
     deck_id: int | None = None,
+    request_id: int | None = None,
 ) -> None:
     """Fetch the native Anki graphs lazily, only while the Stats page is open."""
     global _stats_request_serial
     if not mw.col or mw.state != "deckBrowser" or _navigating:
         return
     from .graphs_data import MAX_SEARCH_LENGTH, collect_native_graphs
-    if scope not in {"deck", "collection"} or type(days) is not int or days not in {0, 365}:
-        send("graphs_error", "Bộ lọc thống kê không hợp lệ.")
+    _stats_request_serial += 1
+    token = (_generation, mw.pm.name, _stats_request_serial)
+    revision = _data_revision
+    if scope not in ("deck", "collection") or type(days) is not int or days not in {0, 365}:
+        _stats_error("Bộ lọc thống kê không hợp lệ.", request_id)
         return
     clean_search: str | None = None
     if search is not None:
         if not isinstance(search, str) or len(search) > MAX_SEARCH_LENGTH:
-            send("graphs_error", "Bộ lọc tìm kiếm thẻ không hợp lệ.")
+            _stats_error("Bộ lọc tìm kiếm thẻ không hợp lệ.", request_id)
             return
         clean_search = search.strip()
     clean_deck_id: int | None = None
     if deck_id is not None and deck_id != "":
         try:
-            clean_deck_id = _deck_id(deck_id)
-        except Exception:
-            # If a previously viewed deck was deleted or renamed, gracefully fall back to Anki's current deck.
-            clean_deck_id = None
-    _stats_request_serial += 1
-    token = (_generation, mw.pm.name, _stats_request_serial)
-    revision = _data_revision
+            clean_deck_id = int(deck_id)
+        except (TypeError, ValueError, OverflowError):
+            pass
 
     def read(col: Any) -> dict[str, Any] | None:
         if token != (_generation, mw.pm.name, _stats_request_serial) or _navigating:
             return None
+        # A removed deck falls back to Anki's current deck.
+        did = clean_deck_id if clean_deck_id and col.decks.get(clean_deck_id, default=False) else None
         return collect_native_graphs(
             col,
             scope,
             days,
             search=clean_search,
-            deck_id=clean_deck_id,
+            deck_id=did,
         )
 
     def success(payload: dict[str, Any] | None) -> None:
         if not payload or token != (_generation, mw.pm.name, _stats_request_serial):
             return
         if revision != _data_revision:
-            _stats_graphs(scope, days, search=clean_search, deck_id=clean_deck_id)
+            _stats_graphs(scope, days, search=clean_search, deck_id=clean_deck_id, request_id=request_id)
             return
-        send("graphs", {**payload, "revision": revision})
+        send("graphs", {**payload, "revision": revision, "request_id": request_id})
 
     def failure(error: Exception) -> None:
         if token == (_generation, mw.pm.name, _stats_request_serial):
-            send("graphs_error", "Không thể tải thống kê Anki: " + str(error))
+            _stats_error("Không thể tải thống kê Anki: " + str(error), request_id)
 
     QueryOp(parent=mw, op=read, success=success).failure(failure).run_in_background()
 
 
 def _stats_select_deck(
-    did: int,
+    deck_id: Any,
     scope: str = "deck",
     days: int = 365,
     search: str | None = None,
+    request_id: int | None = None,
 ) -> None:
     """Switch Anki's selected deck from Stats (like NewDeckStats.on_deck_changed) and reload graphs."""
+    global _stats_request_serial
     if not mw.col or mw.state != "deckBrowser" or _navigating:
         return
     from aqt.operations.deck import set_current_deck
 
-    token = (_generation, mw.pm.name)
+    _stats_request_serial += 1
+    token = (_generation, mw.pm.name, _stats_request_serial)
 
     def after_select(_result: Any) -> None:
-        if token != (_generation, mw.pm.name) or not mw.col or mw.state != "deckBrowser":
+        if token != (_generation, mw.pm.name, _stats_request_serial):
             return
-        _stats_graphs(scope if scope in {"deck", "collection"} else "deck",
-                      days if days in {0, 365} else 365,
-                      search=search,
-                      deck_id=did)
+        _stats_graphs(scope, days, search=search, deck_id=did, request_id=request_id)
 
     def failed(error: Exception) -> None:
-        if token == (_generation, mw.pm.name):
-            send("graphs_error", "Không thể đổi bộ thẻ thống kê: " + str(error))
+        if token == (_generation, mw.pm.name, _stats_request_serial):
+            _stats_error("Không thể đổi bộ thẻ thống kê: " + str(error), request_id)
+
+    try:
+        did = _deck_id(deck_id)
+    except (TypeError, ValueError, OverflowError) as error:
+        failed(error)
+        return
 
     set_current_deck(parent=mw, deck_id=did).success(after_select).failure(failed).run_in_background(initiator=mw.deckBrowser)
 
@@ -1818,13 +1830,15 @@ def bridge(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool,
                 command.get("days"),
                 search=command.get("search"),
                 deck_id=command.get("deck_id"),
+                request_id=command.get("request_id"),
             )
         elif action == "stats_select_deck":
             _stats_select_deck(
-                _deck_id(command.get("deck_id")),
-                scope=command.get("scope") or "deck",
-                days=command.get("days") if command.get("days") in {0, 365} else 365,
+                command.get("deck_id"),
+                scope=command.get("scope") if command.get("scope") in ("deck", "collection") else "deck",
+                days=command.get("days") if command.get("days") in (0, 365) else 365,
                 search=command.get("search"),
+                request_id=command.get("request_id"),
             )
         elif action == "stats_browser_search":
             query = str(command.get("query") or "")[:1000]

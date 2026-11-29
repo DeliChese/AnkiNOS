@@ -343,7 +343,8 @@ try {
   await evaluate(`document.getElementById('spark-studied').dispatchEvent(new PointerEvent('pointermove',{clientX:document.getElementById('spark-studied').getBoundingClientRect().right,bubbles:true}))`);
   await evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
   assert.equal(await evaluate(`document.getElementById('chart-tooltip').hidden`),false);
-  assert(await evaluate(`document.getElementById('chart-tooltip').textContent.includes('186')`));
+  assert(await evaluate(`document.getElementById('chart-tooltip').textContent.includes('24 lượt ôn')`),
+    'The daily sparkline must match the Today data in the Statistics report');
   await evaluate(`document.getElementById('spark-studied').dispatchEvent(new Event('pointerleave'))`);
   await click('.rail-main [data-action="page"][data-value="home"]');
   assert.equal(await evaluate(`document.getElementById('stats-page').hidden`),true);
@@ -825,14 +826,29 @@ try {
   await click('#stats-toggle');
   assert.equal(await evaluate(`document.getElementById('library-dialog').open`),false);
   assert.equal(await evaluate(`document.getElementById('stats-page').hidden`),false);
-  assert.equal(await evaluate(`document.getElementById('stats-scope').value`),'deck');
-  await evaluate(`(()=>{const s=document.getElementById('stats-scope');s.value='collection';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  assert.equal(await evaluate(`document.getElementById('stats-scope').value`),'collection');
+  await click('[data-stats-scope="deck"]');
+  assert.equal(await evaluate(`document.getElementById('stats-metric-scope').textContent.includes('và các bộ con')`),true);
+  await click('[data-stats-scope="collection"]');
   assert.equal(await evaluate(`document.getElementById('stats-metric-scope').textContent.includes('toàn bộ bộ sưu tập')`),true);
-  await evaluate(`(()=>{const p=document.getElementById('stats-period');p.value='0';p.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  const periodTotal = `document.getElementById('stats-review-total').textContent`;
+  const yearTotal = await evaluate(periodTotal);
+  await click('[data-stats-period="0"]');
   assert.equal(await evaluate(`document.getElementById('stats-metric-scope').textContent.includes('toàn bộ lịch sử')`),true);
+  const allTotal = await evaluate(periodTotal);
+  assert(Number(allTotal.replace(/\D/g,'')) > Number(yearTotal.replace(/\D/g,'')),
+    'All history must include reviews from before the last 12 months');
   assert(await evaluate(`document.querySelectorAll('#stats-report .stats-native-card').length`) >= 13);
-  // Reviews card must show Total reviews in BOTH count mode and Time mode (matching native Anki).
-  assert.equal(await evaluate(`document.querySelector('#stats-report [data-stats-section="reviews"] .stats-card-foot').textContent.includes('Tổng lượt ôn:')`),true,'Reviews card must display total reviews in count mode');
+  const reviewFooter = `document.querySelector('#stats-report [data-stats-section="reviews"] .stats-card-foot').textContent`;
+  assert((await evaluate(reviewFooter)).includes(`Tổng lượt ôn: ${allTotal} lượt ôn`),
+    'Reviews chart must default to the same range as the report total');
+  await click('#stats-report [data-card-section="reviews"][data-card-value="1m"]');
+  assert(!(await evaluate(reviewFooter)).includes(`Tổng lượt ôn: ${allTotal} lượt ôn`));
+  assert.equal(await evaluate(periodTotal), allTotal, 'A local chart range keeps the global total');
+  await click('[data-stats-period="365"]');
+  assert.equal(await evaluate(periodTotal), yearTotal, 'Switching back to 12 months restores that total');
+  assert((await evaluate(reviewFooter)).includes(`Tổng lượt ôn: ${yearTotal} lượt ôn`));
+  await click('[data-stats-period="0"]');
   await click('#stats-report [data-card-section="reviews"][data-card-field="time"]');
   assert.equal(await evaluate(`(()=>{const foot=document.querySelector('#stats-report [data-stats-section="reviews"] .stats-card-foot').textContent;return foot.includes('Tổng thời gian:') && foot.includes('Tổng lượt ôn:') && foot.includes('Thời gian trả lời trung bình:');})()`),true,'Reviews card in Time mode must display Total time, Total reviews, and Average answer time');
   await click('#stats-report [data-card-section="reviews"][data-card-field="time"]');

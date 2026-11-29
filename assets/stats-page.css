@@ -5,18 +5,21 @@
 #nos-app .stats-page-head { display: flex; justify-content: space-between; align-items: center; gap: 22px; padding: 8px 0 25px; margin-bottom: 23px; border-bottom: 1px solid var(--edge, #edf4ff29); }
 #nos-app .stats-page-head h1 { font-size: clamp(26px,2.2vw,38px); font-weight: 650; margin: 5px 0 4px; letter-spacing: -.7px; }
 #nos-app .stats-eyebrow { color: var(--blue, #bad8ff); font-size: 10px; letter-spacing: 1.7px; font-weight: 650; }
-#nos-app .stats-page-head p, #nos-app .stats-section-caption p, #nos-app .stats-native-toolbar p { font-size: 11px; color: var(--muted); }
+#nos-app .stats-page-head p, #nos-app .stats-period-summary p { font-size: 11px; color: var(--muted); }
 #nos-app .stats-head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 #nos-app .stats-head-actions button { padding: 9px 14px; font-size: 11px; border: 1px solid var(--edge, #dbedff37); border-radius: 10px; background: var(--inner, rgba(180,215,255,.08)); color: var(--text); }
 #nos-app .stats-section-caption { display: flex; justify-content: space-between; padding: 0 0 13px; }
 #nos-app .stats-page h2 { font-size: 19px; font-weight: 620; margin-bottom: 4px; }
 #nos-app .stats-overview { margin-bottom: 30px; }
 #nos-app .stats-overview .stats-grid { margin: 0; }
+#nos-app #stats-today-metrics[aria-busy="true"] { visibility: hidden; }
 
 /* Anki-style unified filter toolbar (Deck / Collection, Deck Picker, Search Filter, History) */
-#nos-app .stats-native-toolbar { display: flex; flex-direction: column; gap: 14px; margin-bottom: 18px; }
-#nos-app .stats-native-heading { display: flex; flex-direction: column; gap: 2px; }
-#nos-app .stats-anki-bar { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--surface, rgba(34,49,78,.67)); border: 1px solid var(--edge, #d7e8ff39); }
+#nos-app .stats-anki-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 22px; padding: 14px 16px; border-radius: 16px; background: var(--surface, rgba(34,49,78,.67)); border: 1px solid var(--edge, #d7e8ff39); }
+#nos-app .stats-period-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 0 0; border-top: 1px solid var(--edge); }
+#nos-app .stats-period-summary > div { min-width: 0; }
+#nos-app .stats-period-summary p { overflow-wrap: anywhere; }
+#nos-app #stats-review-total { color: var(--text); font-size: clamp(26px, 3vw, 40px); line-height: 1; font-variant-numeric: tabular-nums; }
 #nos-app .stats-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 #nos-app .stats-radio-group { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--inner, rgba(18,28,48,.52)); border: 1px solid var(--edge, #e8f2ff29); gap: 3px; flex-wrap: wrap; }
 #nos-app .stats-radio-pill { padding: 6px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 550; cursor: pointer; transition: background 140ms ease, color 140ms ease, border-color 140ms ease; }
