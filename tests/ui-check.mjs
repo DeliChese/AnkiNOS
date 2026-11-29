@@ -780,7 +780,7 @@ try {
     !document.getElementById('nos-app').dataset.cuiNavPlacement && !document.querySelector('.nos-cui-widget, .nos-cui-toolbox') &&
     document.querySelector('.greeting > #greeting-card').getClientRects().length > 0`), true, 'Deactivating must cleanly restore the built-in layout');
   // First-run welcome: stable surface, isolated animation, stale snapshot, replay and reduced motion.
-  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);
+  await updateLayoutSettings({welcome_dismissed:false, animations:true, lite_mode:false, motion_preset:'fade'});
   assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && getComputedStyle(document.getElementById('welcome-overlay')).position === 'fixed'`),true,'Welcome overlay must cover the viewport when not dismissed');
   assert.equal(await evaluate(`(() => {
     const overlay = document.getElementById('welcome-overlay');
@@ -796,26 +796,73 @@ try {
     return writes === 0 && !overlay.hidden && style.animationName === 'none' && style.backdropFilter === 'none' &&
       overlay.querySelector('.welcome-meteor').getAttribute('style') === meteorStyle;
   })()`),true,'Repeated settings must not invalidate or animate the fullscreen welcome surface');
-  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:true,lite_mode:false,motion_preset:'fade'}})`);
   assert.equal(await evaluate(`document.querySelectorAll('.welcome-meteor').length === 12 &&
     getComputedStyle(document.querySelector('.welcome-meteor')).animationIterationCount === 'infinite' &&
-    getComputedStyle(document.querySelector('.welcome-hero-star')).animationIterationCount === '1'`),true,'Meteors loop; the hero star lands once');
+    getComputedStyle(document.querySelector('.welcome-hero-star')).animationIterationCount === '1, infinite'`),true,'Meteors loop, and the hero star floats after landing');
   assert.equal(await evaluate(`(() => {
     const stars = Array.from(document.querySelectorAll('.welcome-meteor'));
-    return new Set(stars.map(star => star.style.getPropertyValue('--m-hue'))).size > 1 &&
-      stars.every(star => Number(star.style.getPropertyValue('--m-cos')) > 0 &&
-        Number(star.style.getPropertyValue('--m-sin')) > 0 &&
-        parseFloat(star.style.getPropertyValue('--m-angle')) >= 27 &&
-        parseFloat(star.style.getPropertyValue('--m-angle')) <= 41);
-  })()`),true,'All 12 meteors must use varied hues and downward-right trajectories');
-  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:false}})`);
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.welcome-meteor')).display === 'none' &&
-    getComputedStyle(document.querySelector('.welcome-hero-star')).animationName === 'none'`),true,'Reduced motion must stop welcome animation');
-  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),animations:true}})`);
-  await new Promise(r => setTimeout(r, 2300));
+    return stars.every(star => Number(star.style.getPropertyValue('--m-cos')) > 0 &&
+      Number(star.style.getPropertyValue('--m-sin')) > 0 &&
+      parseFloat(star.style.getPropertyValue('--m-angle')) >= 27 &&
+      parseFloat(star.style.getPropertyValue('--m-angle')) <= 41);
+  })()`),true,'All 12 meteors fly diagonally downward');
+  const welcomeColors = `Array.from(document.querySelectorAll(
+    '#welcome-overlay, .welcome-stage, #welcome-title, #welcome-dismiss, .hero-star-core, .welcome-meteor'), node => {
+      const style = getComputedStyle(node);
+      return [style.color, style.fill, style.backgroundImage, style.backgroundColor];
+    })`;
+  const initialWelcomeColors = await evaluate(welcomeColors);
+  const settingsBeforeWelcomeTheme = await evaluate(`window.AnkiNOS.getSettings()`);
+  await updateLayoutSettings({theme:'light', color_theme:'rosepine', accent:'custom', custom_accent:'#d53f59',
+    theme_overrides:{surface:'#fff0f5', primary:'#9d174d'}});
+  assert.deepEqual(await evaluate(welcomeColors), initialWelcomeColors, 'Dashboard colors must stay outside the welcome screen');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.hero-star-core')).fill`), 'rgb(131, 184, 255)',
+    'The hero star uses the original NOS Glass blue');
+  await updateLayoutSettings(settingsBeforeWelcomeTheme);
+  const welcomeIsStill = `(() => {
+    const overlay = document.getElementById('welcome-overlay');
+    return overlay.getAnimations({subtree:true}).length === 0 &&
+      getComputedStyle(overlay.querySelector('.welcome-meteor')).display === 'none' &&
+      overlay.querySelector('.welcome-hero-star').disabled;
+  })()`;
+  for (const patch of [{animations:false}, {lite_mode:true}, {motion_preset:'none'}]) {
+    await updateLayoutSettings({animations:true, lite_mode:false, motion_preset:'fade', ...patch});
+    assert(await evaluate(welcomeIsStill), `Welcome respects ${JSON.stringify(patch)}`);
+  }
+  await updateLayoutSettings({animations:null, motion_preset:'fade'});
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  for (let i=0; i<20 && !await evaluate(welcomeIsStill); i++) await new Promise(r => setTimeout(r,50));
+  assert(await evaluate(welcomeIsStill), 'Automatic welcome motion follows the OS preference');
+  await updateLayoutSettings({animations:true});
+  assert(await evaluate(`getComputedStyle(document.querySelector('.welcome-meteor')).animationName === 'nos-welcome-meteor' &&
+    !document.querySelector('.welcome-hero-star').disabled`), 'Explicit AnkiNOS animations restore the welcome effects');
+  await new Promise(r => setTimeout(r, 1400));
+  const heroHover = `(() => {
+    const style = getComputedStyle(document.querySelector('.hero-star-core'));
+    return style.scale === '1.22' && style.rotate === '27deg' && style.filter.includes('brightness(1.16)');
+  })()`;
+  for (const selector of ['#welcome-dismiss', '.welcome-hero-star']) {
+    await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:15,y:15});
+    const point = await evaluate(`(() => {
+      const rect = document.querySelector('${selector}').getBoundingClientRect();
+      return {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2};
+    })()`);
+    await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+    assert(await evaluate(`document.querySelector('${selector}').matches(':hover')`));
+    for (let i=0; i<20 && !await evaluate(heroHover); i++) await new Promise(r => setTimeout(r,50));
+    assert(await evaluate(heroHover), `Hovering ${selector} lights up and rotates the blue star`);
+  }
+  await cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:15,y:15});
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await new Promise(r => setTimeout(r, 260));
   await shot('welcome-overlay.png');
+  await click('.welcome-hero-star');
+  assert(await evaluate(`document.querySelector('.hero-star-core').getAnimations().some(animation => animation.playState === 'running')`),
+    'The signature star spins when activated');
   await click('#welcome-dismiss');
   assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Dismissing welcome overlay must persist');
+  assert.equal(await evaluate(`document.getElementById('welcome-overlay').getAnimations({subtree:true}).length`), 0,
+    'Closing the welcome screen stops all star animations');
   await evaluate(`window.AnkiNOS.receive({event:'snapshot',payload:{...window.AnkiNOS.getSnapshot(),settings:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}}})`);
   assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'A stale snapshot must not reopen a dismissed welcome');
   await click('#guide-toggle');
@@ -831,6 +878,7 @@ try {
   await click('#launcher-replay-welcome');
   assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && document.getElementById('launcher').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Launcher must replay welcome without resetting profile');
   assert.notEqual(await evaluate(readMeteorStyles),previousMeteorStyles,'Replaying welcome should reseed the meteor field');
+  assert.deepEqual(await evaluate(welcomeColors), initialWelcomeColors, 'Replaying welcome keeps the same colors');
   await click('#welcome-dismiss');
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),whats_new_seen_version:window.AnkiNOS.getSettings().addon_version}})`);
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);

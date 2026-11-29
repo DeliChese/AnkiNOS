@@ -1644,6 +1644,7 @@
     "Chào mừng bạn đến với AnkiNOS!": "Welcome to AnkiNOS!",
     "Chọn một bộ thẻ để bắt đầu ôn, hoặc mở Hướng dẫn để làm quen với giao diện.": "Choose a deck to start reviewing, or open the User Guide to get familiar with AnkiNOS.",
     "Bắt đầu ngay": "Continue",
+    "Xoay ngôi sao AnkiNOS": "Spin the AnkiNOS star",
     "Xem lại màn hình chào mừng": "Revisit the welcome screen",
     "Đọc hướng dẫn sử dụng": "Read User Guide",
     "Mở Cài đặt": "Open Settings",

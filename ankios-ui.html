@@ -134,7 +134,8 @@
           <span class="connection" id="connection"><span class="status-dot"></span>Đang kết nối…</span>
           <button type="button" class="icon-button" id="pomodoro-toggle" data-action="pomodoro" aria-haspopup="dialog" aria-expanded="false" aria-controls="nos-pomo-popover" title="Đồng hồ Pomodoro" aria-label="Đồng hồ Pomodoro"><svg class="icon"><use href="#i-clock"/></svg><span class="pomo-btn-time" hidden data-i18n-skip></span><span class="edge-tip">Pomodoro</span></button>
           <button type="button" class="icon-button" id="guide-toggle" data-action="guide" aria-haspopup="dialog" title="Hướng dẫn sử dụng" aria-label="Hướng dẫn sử dụng"><svg class="icon"><use href="#i-info"/></svg><span class="edge-tip">Hướng dẫn</span></button>
-          <button type="button" class="icon-button" id="welcome-replay-toggle" data-action="replay_welcome" title="Xem lại màn hình chào mừng" aria-label="Xem lại màn hình chào mừng"><svg class="icon"><use href="#i-spark"/></svg></button> <button type="button" class="icon-button nos-layout-toggle" id="layout-toggle" data-action="layout_menu" aria-haspopup="menu" aria-expanded="false" aria-controls="layout-menu" title="Đổi bố cục (Alt+Shift+L)" aria-label="Đổi bố cục giao diện"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg><span class="edge-tip">Bố cục</span></button>
+          <button type="button" class="icon-button" id="welcome-replay-toggle" data-action="replay_welcome" aria-haspopup="dialog" aria-controls="welcome-overlay" title="Xem lại màn hình chào mừng" aria-label="Xem lại màn hình chào mừng"><svg class="icon"><use href="#i-spark"/></svg></button>
+          <button type="button" class="icon-button nos-layout-toggle" id="layout-toggle" data-action="layout_menu" aria-haspopup="menu" aria-expanded="false" aria-controls="layout-menu" title="Đổi bố cục (Alt+Shift+L)" aria-label="Đổi bố cục giao diện"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg><span class="edge-tip">Bố cục</span></button>
           <button class="icon-button" id="fullscreen-toggle" data-action="fullscreen" title="Toàn màn hình" aria-label="Toàn màn hình" aria-pressed="false"><svg class="icon"><use href="#i-fullscreen"/></svg><span class="edge-tip">Toàn màn hình</span></button>
           <span class="topbar-divider"></span>
           <button class="avatar-button" id="profile-toggle" data-action="profile" aria-label="Mở hồ sơ" aria-expanded="false" aria-controls="profile-panel"><span class="avatar" id="avatar-box"><span id="avatar-initials">A</span><img id="topbar-avatar-img" class="avatar-img" alt="" hidden></span><svg class="icon small"><use href="#i-down"/></svg><span class="edge-tip">Hồ sơ</span></button>
@@ -1566,7 +1567,12 @@
         <p class="welcome-copy">Chọn một bộ thẻ để bắt đầu ôn, hoặc mở Hướng dẫn để làm quen với giao diện.</p>
         <div class="welcome-cta-row">
           <button type="button" class="welcome-continue-btn" id="welcome-dismiss" data-action="dismiss_welcome">Bắt đầu ngay</button>
-          <span class="welcome-hero-star" aria-hidden="true"><span class="hero-entry-tail" aria-hidden="true"></span><svg class="icon hero-star-core" aria-hidden="true"><use href="#i-spark"/></svg><svg class="icon hero-orbit-spark s1" aria-hidden="true"><use href="#i-spark"/></svg><svg class="icon hero-orbit-spark s2" aria-hidden="true"><use href="#i-spark"/></svg><svg class="icon hero-orbit-spark s3" aria-hidden="true"><use href="#i-spark"/></svg></span>
+          <button type="button" class="welcome-hero-star" aria-label="Xoay ngôi sao AnkiNOS">
+            <svg class="icon hero-star-core" aria-hidden="true"><use href="#i-spark"/></svg>
+            <svg class="icon hero-orbit-spark s1" aria-hidden="true"><use href="#i-spark"/></svg>
+            <svg class="icon hero-orbit-spark s2" aria-hidden="true"><use href="#i-spark"/></svg>
+            <svg class="icon hero-orbit-spark s3" aria-hidden="true"><use href="#i-spark"/></svg>
+          </button>
         </div>
         <div class="welcome-quick-links">
           <button type="button" class="welcome-link-btn" id="welcome-open-guide" data-action="welcome_guide"><svg class="icon small"><use href="#i-info"/></svg>Đọc hướng dẫn sử dụng</button>

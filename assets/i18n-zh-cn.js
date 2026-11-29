@@ -1644,6 +1644,7 @@
     "Chào mừng bạn đến với AnkiNOS!": "欢迎使用 AnkiNOS！",
     "Chọn một bộ thẻ để bắt đầu ôn, hoặc mở Hướng dẫn để làm quen với giao diện.": "选择一个牌组开始复习，或打开使用指南熟悉 AnkiNOS。",
     "Bắt đầu ngay": "立即开始",
+    "Xoay ngôi sao AnkiNOS": "旋转 AnkiNOS 星星",
     "Xem lại màn hình chào mừng": "重新查看欢迎页",
     "Đọc hướng dẫn sử dụng": "阅读使用指南",
     "Mở Cài đặt": "打开设置",
