@@ -179,7 +179,7 @@ try {
     await click('#appearance-close');
   }
   await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-  await navigate('ankios-ui.html?lang=en', "document.documentElement.lang === 'en' && !!window.AnkiNOS");
+  await navigate('ankios-ui.html?lang=en', "document.documentElement?.lang === 'en' && !!window.AnkiNOS");
   await click('#appearance-toggle');
   assert.equal(await evaluate("document.getElementById('appearance-dialog-title').textContent"), 'Appearance');
   await click('[data-settings-tab="colors"]');
