@@ -1,12 +1,12 @@
 # AnkiNOS (`v1.1.0 Beta`)
 
-**A frosted-glass study workspace for desktop Anki (`>= 25.02`).**
+**A customizable, glass-style study workspace for Anki Desktop.**
 
-*Không gian học tập kính mờ dành cho Anki máy tính (`>= 25.02`).*
+*Không gian học tập kính mờ có thể tùy chỉnh dành cho Anki máy tính.*
 
-AnkiNOS brings together your decks, review schedule, and statistics in a customizable interface. It preserves Anki's native FSRS scheduling and flashcard templates (`#qa`).
+Manage decks, plan reviews, and track progress from one dashboard. Anki renders your flashcards and handles grading and FSRS.
 
-> **Public Beta** · Built and maintained as an independent solo project · Tested primarily on Windows (Anki 25.02–26.05) with cross-platform safeguards for macOS and Linux.
+> **Public beta** · Source builds target Anki Desktop 25.02 or later · Tested on Windows with Anki 26.05
 
 ---
 
@@ -20,51 +20,40 @@ AnkiNOS brings together your decks, review schedule, and statistics in a customi
 
 ---
 
-## Key Features / Tính năng nổi bật
+## Make Anki your own / Tùy chỉnh giao diện
 
-- **6 Dashboard Layouts** (`Alt + Shift + L` to cycle): *Aurora, Bento, Floating Dock, Workspace Sidebar, Zen,* and *4 Edges (Wallpaper)* with auto-hiding macOS-style edge docks and pure wallpaper peek mode.
-- **16 WCAG-checked color palettes and 8 font presets** across 5 display modes (*Dusk, Dark Glass, OLED, Light, System*), with custom accent colors and a live preview.
-- **ANOS Scheduler (Smart Daily Memory Schedule)**: Organize overdue review backlogs safely via **Smart Catch-up** (virtual filtered session) or **Real Reschedule** (shifts only `card.due` on overdue review cards while keeping FSRS state/intervals intact, backed by Anki Undo and a rollback ledger stored in SQLite). Future days remain locked to protect natural spacing.
-- **Anki statistics and PDF export** include 13 native graph sections with deck, period, and search filters, Pomodoro statistics, Worth Noticing insights, and A4 PDF export.
-- **Media Studio, Profile Cover & Lightbox**: Profile-local wallpaper library with non-destructive interactive framing (drag X/Y, 100–250% zoom, toggleable 3×3 grid, per-slot aspect ratio previews), Facebook-style Profile Cover (`3:1`), Avatar, and full-size Lightbox viewer.
-- **Pomodoro and compact reviewer controls** include a timer with study and break phases, 30-day personal pace estimates, and a compact card frame.
-- **Quick Commands (`Ctrl+K`) & Contextual Notebook**: Accent-insensitive search across decks, notes, resources, and Anki actions; floating rounded Markdown notebook with pins, 6 color labels, tags, quick templates, split preview, checklists, `.md` export, and trash/restore.
-- **`.nosbackup` archives** include profile settings, local wallpapers, Notebook, Pomodoro data, and the Schedule ledger, with SHA-256 verification and a recovery backup before restore.
-- **Extensible Auto-Detect i18n (Tiếng Việt / English / 简体中文)**: Automatically follows Anki's interface language on first run (`vi*` → Vietnamese, `zh*` → Simplified Chinese, other locales → English, and automatically supports future language packs once registered).
+- **Appearance** offers six layouts, 16 color palettes, and eight font presets. Preview panel colors, button colors, and glass blur or opacity before applying.
+- **Layout Designer** walks you through building a layout from scratch or from a preset. Move and resize sections, add actions, and customize their colors and effects.
+- **Reviewer controls and Media Studio** let you style the card frame and rating buttons, and crop wallpapers, profile covers, and avatars without changing the original images.
 
----
+## Plan and track your study / Lên lịch và theo dõi việc học
 
-## Respect for Native Anki / Tôn trọng Anki gốc
-
-AnkiNOS is designed around strict safety guarantees:
-
-1. **Never modifies your flashcards:** `#qa`, card template HTML/CSS/JS, MathJax, audio, and native Editor/Browser windows stay untouched.
-2. **Never modifies FSRS or grading:** Rating buttons (*Again / Hard / Good / Easy*), intervals, and scheduler math come directly from Anki.
-3. **Profile storage:** Wallpapers and SQLite stores are saved in `user_files/<profile-hash>/`.
-4. **One-click escape hatch:** Switch back to native Anki anytime via **Profile → Use native Anki** or **About → Native Anki** (or automatic fallback if any hook encounters an error).
+- **Daily Schedule** helps you work through overdue reviews. Create a temporary filtered deck or move overdue review dates with Anki Undo and a rollback history.
+- **Pomodoro** offers 25/5, 50/10, custom, and stopwatch modes. Use it in the reviewer or as a floating timer, customize study and break alerts, and track sessions by week, month, or year.
+- **Anki statistics** include 13 native graph sections. Filter by deck, period, or Anki search, open matching cards in the Browser, and export a PDF report.
+- **Quick Commands and Notebook** let you search decks, notes, resources, and actions with `Ctrl+K` (`Cmd+K` on Mac). The built-in notebook supports tags, checklists, and Markdown export.
+- **Profile backups** use `.nosbackup` archives for settings, images, notes, Pomodoro history and sounds, and the schedule log. AnkiNOS creates a recovery backup before restoring.
 
 ---
 
 ## Installation & Quick Start / Cài đặt & Bắt đầu nhanh
 
-- **Requirements:** Desktop Anki `>= 25.02` (Qt6 / Python 3.12+).
-- **Manual / Beta install:** Place the add-on folder inside your Anki `addons21/` directory (e.g. `Anki2/addons21/NOS`) and restart Anki.
-- **First launch:** AnkiNOS greets you with a brief welcome screen and a built-in **User Guide** (click the `i` icon in the top bar anytime, or click the **AnkiNOS logo** for **About**).
-- **Appearance / Giao diện** in the sidebar opens themes, layout and effects, component colors, and reviewer controls. Select **Apply / Áp dụng** to save to the active profile.
-- **Useful shortcuts:**
-  - `Ctrl+K` (`Cmd+K`): Quick Commands
-  - `Ctrl+Shift+K`: Search Deck Library popup
-  - `Ctrl+,`: Open AnkiNOS Settings
-  - `Alt+Shift+L`: Cycle Dashboard Layouts
+1. Open **Tools → Add-ons → Get Add-ons**, enter code `1007517731`, and restart Anki. The [AnkiWeb listing](https://ankiweb.net/shared/info/1007517731) shows the versions supported by its download.
+2. Open **Appearance** in the sidebar to personalize the workspace. Select **Apply** to save your changes to the active profile.
+3. Select the **i** icon for the User Guide. The AnkiNOS logo opens **About**, where you can see your installed version and changelog.
+
+AnkiNOS follows Anki's language by default and is available in **English, Tiếng Việt, and 简体中文**. To return to Anki's standard interface, select **Profile → Use native Anki**.
+
+To install from this repository, place the add-on folder in your Anki `addons21/` directory and restart Anki.
+
+Use `Ctrl+Shift+K` to search the Deck Library, `Ctrl+,` to open AnkiNOS Settings, or `Alt+Shift+L` to cycle layouts.
 
 ---
 
 ## Bug Reports, Feedback & Translations / Báo lỗi & Đóng góp
 
-AnkiNOS is maintained solo without a heavy community chat server — **GitHub Issues** is the best place to reach out:
-
-- **Found a bug or have feedback?** Open **About → Report a bug / Give feedback** to visit [GitHub Issues](https://github.com/DeliChese/AnkiNOS/issues). Use **Copy support info** if you want to review and share troubleshooting details.
-- **Want to help translate AnkiNOS into another language?** Adding a language only requires a single dictionary file (see [docs/I18N-GUIDE.md](docs/I18N-GUIDE.md)) and automatically hooks into auto-detection! Open a Translation issue to coordinate.
+- Open **About → Report a bug / Give feedback** or visit [GitHub Issues](https://github.com/DeliChese/AnkiNOS/issues). For a bug report, include your Anki version, what you expected, and the steps to reproduce it.
+- To help with translations, open an issue and see the [translation guide](docs/I18N-GUIDE.md).
 
 ---
 
