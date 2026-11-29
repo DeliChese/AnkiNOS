@@ -665,6 +665,40 @@
             '--wall-scale': scale.toFixed(3)};
   }
 
+  // Generate a fresh meteor field only on opening, never during a settings
+  // echo or snapshot. CSS owns the loops and stops them when hidden.
+  function seedWelcomeStars(overlay) {
+    const random = (min, max) => min + Math.random() * (max - min);
+    const hueOffset = random(0, 360);
+    const meteors = overlay.querySelectorAll('.welcome-meteor');
+    meteors.forEach((meteor, index) => {
+      const angle = random(27, 41);
+      const radians = angle * Math.PI / 180;
+      const size = random(11, 24);
+      const duration = random(3.8, 7.4);
+      // Evenly spread launch points along the upper and left boundaries.
+      const fromLeft = index % 3 === 0;
+      const values = {
+        '--m-x': fromLeft ? '-12%' : random(0, 83).toFixed(2) + '%',
+        '--m-y': fromLeft ? random(0, 60).toFixed(2) + '%' : '-12%',
+        '--m-angle': angle.toFixed(2) + 'deg',
+        '--m-cos': Math.cos(radians).toFixed(5),
+        '--m-sin': Math.sin(radians).toFixed(5),
+        '--m-size': size.toFixed(1) + 'px',
+        '--m-tail': (size * random(6.2, 9.4)).toFixed(1) + 'px',
+        '--m-tail-h': random(1.6, 3.4).toFixed(1) + 'px',
+        '--m-duration': duration.toFixed(2) + 's',
+        '--m-delay': (-duration * (index + random(.1, .9)) / meteors.length).toFixed(2) + 's',
+        '--m-spin': random(1.4, 3.2).toFixed(2) + 's',
+        '--m-hue': ((hueOffset + index * 137.508 + random(-15, 15) + 360) % 360).toFixed(1),
+        '--m-opacity': random(.52, .82).toFixed(2)
+      };
+      for (const [key, value] of Object.entries(values)) meteor.style.setProperty(key, value);
+    });
+    overlay.style.setProperty('--hero-hue', random(0, 360).toFixed(1));
+    overlay.style.setProperty('--welcome-hue', hueOffset.toFixed(1));
+  }
+
   // Replay is local to this WebView, never a reset of first-run/profile settings.
   function syncWelcome() {
     const overlay = $('welcome-overlay');
@@ -675,6 +709,7 @@
     if (overlay.hidden === !show) return;
     if (show) {
       welcomeReturnFocus = document.activeElement;
+      seedWelcomeStars(overlay);
       overlay.hidden = false;
       $('welcome-dismiss')?.focus({preventScroll: true});
     } else {
