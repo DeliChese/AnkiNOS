@@ -1292,6 +1292,7 @@
         </div>
         <div class="info-modal-foot">
           <button type="button" class="primary-button" data-action="guide"><svg class="icon small"><use href="#i-info"/></svg>Hướng dẫn</button>
+          <button type="button" class="subtle-button" data-action="replay_welcome"><svg class="icon small"><use href="#i-spark"/></svg>Xem lại màn hình chào mừng</button>
           <button type="button" class="subtle-button" data-action="changelog">Nhật ký cập nhật</button>
           <a class="subtle-button" href="https://github.com/DeliChese/AnkiNOS/issues">Báo lỗi / Góp ý</a>
           <button type="button" class="subtle-button" id="about-copy-diag" data-action="copy_diagnostics" title="Sao chép phiên bản Anki &amp; giao diện để gửi khi cần hỗ trợ — không gồm nội dung thẻ">Sao chép thông tin hỗ trợ</button>
@@ -1356,7 +1357,6 @@
                   <li>Tạo giao diện từ bản trống hoặc bố cục có sẵn, thêm nút chức năng và chỉnh màu, hiệu ứng từng thành phần.</li>
                   <li>Lọc Thống kê Anki theo bộ thẻ, khoảng lịch sử và cú pháp tìm kiếm Anki. Mở các thẻ khớp bộ lọc trong Trình duyệt.</li>
                   <li>Hiển thị số liệu hôm nay theo phạm vi đang xem và báo lỗi tải dữ liệu ngay trong trang Thống kê.</li>
-                  <li>Rút gọn lời chào lần đầu và phần Giới thiệu.</li>
                 </ul>
               </section>
               <section class="changelog-release">
@@ -1533,6 +1533,7 @@
           </div>
         </div>
         <div class="info-modal-foot">
+          <button type="button" class="subtle-button" data-action="replay_welcome"><svg class="icon small"><use href="#i-spark"/></svg>Xem lại màn hình chào mừng</button>
           <button type="button" class="subtle-button" data-action="about">Về AnkiNOS (v1.1.0 Beta)</button>
           <span class="toolbar-spacer"></span>
           <button type="button" class="primary-button" data-action="close_guide">Đã hiểu</button>
@@ -1541,6 +1542,17 @@
     </dialog>
     <div class="nos-layout-menu glass" id="layout-menu" role="menu" aria-label="Bố cục giao diện" hidden></div>
     <section class="welcome-overlay" id="welcome-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title" hidden>
+      <div class="welcome-starfield" aria-hidden="true" data-i18n-skip>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+        <span class="welcome-meteor"><svg class="icon"><use href="#i-spark"/></svg></span>
+      </div>
       <div class="welcome-stage">
         <div class="welcome-brand-pill" data-i18n-skip>
           <span class="welcome-logo-mark" aria-hidden="true"><svg class="icon"><use href="#i-spark"/></svg></span>
@@ -1551,6 +1563,7 @@
         <p class="welcome-copy">Chọn một bộ thẻ để bắt đầu ôn, hoặc mở Hướng dẫn để làm quen với giao diện.</p>
         <div class="welcome-cta-row">
           <button type="button" class="welcome-continue-btn" id="welcome-dismiss" data-action="dismiss_welcome">Bắt đầu ngay</button>
+          <span class="welcome-hero-star" aria-hidden="true"><svg class="icon"><use href="#i-spark"/></svg></span>
         </div>
         <div class="welcome-quick-links">
           <button type="button" class="welcome-link-btn" id="welcome-open-guide" data-action="welcome_guide"><svg class="icon small"><use href="#i-info"/></svg>Đọc hướng dẫn sử dụng</button>
