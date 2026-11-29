@@ -1,0 +1,41 @@
+name: Package AnkiNOS release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check release tag against the manifest
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          version = json.loads(Path("manifest.json").read_text(encoding="utf-8"))["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != f"v{version}":
+              raise SystemExit(f"Release tag {tag!r} must match v{version} from manifest.json")
+          PY
+      - name: Build the add-on package
+        run: python scripts/build-addon.py
+      - name: Save the package for upload to AnkiWeb
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/AnkiNOS-*.ankiaddon
+          archive: false
+          if-no-files-found: error

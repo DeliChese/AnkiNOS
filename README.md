@@ -42,6 +42,8 @@ Manage decks, plan reviews, and track progress from one dashboard. Anki renders 
 2. Open **Appearance** in the sidebar to personalize the workspace. Select **Apply** to save your changes to the active profile.
 3. Select the **i** icon for the User Guide. The AnkiNOS logo opens **About**, where you can see your installed version and changelog.
 
+If you installed AnkiNOS from AnkiWeb, Anki can notify you when a compatible update is available and automatic add-on checks are enabled. To check on demand, open **Tools → Add-ons → Check for Updates**, select AnkiNOS when it appears, and restart Anki after installing.
+
 AnkiNOS follows Anki's language by default and is available in **English, Tiếng Việt, and 简体中文**. To return to Anki's standard interface, select **Profile → Use native Anki**.
 
 To install from this repository, place the add-on folder in your Anki `addons21/` directory and restart Anki.
@@ -91,6 +93,12 @@ python tests/anki-smoke.py
 # Inspect clean release file list without writing an archive
 python scripts/build-addon.py --dry-run
 ```
+
+## Publishing updates / Phát hành bản cập nhật
+
+1. Set the version in `manifest.json` and update the matching About and Guide text. [Versioning guide](AGENTS.md#versioning--about-policy-for-future-ai-sessions)
+2. Push a new `v<version>` tag on the release commit. The **Package AnkiNOS release** workflow checks the tag against `manifest.json` and produces a downloadable `.ankiaddon` under **Actions**.
+3. Upload that `.ankiaddon` as a new version of the existing AnkiWeb listing `1007517731` and set the supported Anki versions for the upload. Anki offers the update when AnkiWeb provides a compatible package newer than the installed copy. [AnkiWeb listing](https://ankiweb.net/shared/info/1007517731)
 
 ## License
 
