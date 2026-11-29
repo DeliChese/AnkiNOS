@@ -125,7 +125,7 @@ const zhCases = {
   'Thống kê': '统计',
   'Cài đặt AnkiNOS': 'AnkiNOS 设置',
   'AnkiNOS — Không gian ghi nhớ': 'AnkiNOS — 记忆空间',
-  'Cảm ơn bạn đã dùng thử AnkiNOS!': '感谢你试用 AnkiNOS！',
+  'Chào mừng bạn đến với AnkiNOS!': '欢迎使用 AnkiNOS！',
   'Chào buổi sáng, Minh': '早上好，Minh',
   '4,2 lượt/phút': '4,2 次/分钟',
   'Hôm nay · 8/10 lượt đúng': '今日 · 答对 8/10',

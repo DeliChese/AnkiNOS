@@ -19,7 +19,7 @@ The theme architecture was informed by [Onigiri](https://github.com/thepeacemonk
 
 Several light variants and surface shades are adjusted specifically for AnkiNOS readability and frosted-glass layering; they are not exact replicas of the upstream projects.
 
-## 8 Offline Typography Presets
+## 8 Typography Presets
 
 All font presets use zero-download cross-OS system font stacks (`Windows` / `macOS` / `Linux` fallbacks) defined in `assets/theme.js`:
 `system`, `humanist`, `geometric`, `rounded`, `editorial`, `classic`, `mono`, and `compact`.

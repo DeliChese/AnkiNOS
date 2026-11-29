@@ -473,7 +473,7 @@ def _addon_version() -> str:
             return ver.strip()[:32]
     except Exception:
         pass
-    return "1.0.1-beta.2"
+    return "1.1.0-beta"
 
 
 def settings() -> dict[str, Any]:

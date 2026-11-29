@@ -1421,12 +1421,16 @@
     if (changelogJump) {
       const target = changelogJump.dataset.changelogJump;
       closeChangelog(false);
-      if (target === 'motion') {
-        openSettings($('appearance-dialog'));
-        if (settingsEditor === $('appearance-dialog')) switchSettingsTab('layout');
+      if (target === 'pomodoro') {
+        event.stopPropagation();
+        $('pomodoro-toggle')?.click();
         return;
       }
-      if (target === 'studio') return window.NOSStudio?.open();
+      if (target === 'stats') {
+        changePage('stats');
+        $('stats-toggle')?.focus({preventScroll: true});
+        return;
+      }
       if (target === 'custom_ui') {
         if (state.page !== 'home') changePage('home');
         window.NOSCustomUI?.open();
@@ -1494,7 +1498,7 @@
     if (action === 'close_about') return closeAbout();
     if (action === 'changelog') return $('changelog-dialog')?.open ? closeChangelog() : openChangelog('highlights');
     if (action === 'close_changelog') return closeChangelog();
-    if (action === 'dismiss_update_pill') return saveUI({whats_new_seen_version: state.settings.addon_version || '1.0.1-beta.2'});
+    if (action === 'dismiss_update_pill') return saveUI({whats_new_seen_version: state.settings.addon_version || '1.1.0-beta'});
     if (action === 'open_custom_ui') {
       closePopups();
       if (settingsEditor) closeSettings(false);
@@ -1885,7 +1889,7 @@
       trends:{retention:trend(92.5,Math.min(89.9, yRet),'hôm qua'),pace:trend(tPace,Math.max(tPace + 0.8, yPace),'cùng giờ hôm qua'),milliseconds:trend(2232000,yesterday.milliseconds,'cùng giờ hôm qua'),reviews:trend(186,yesterday.reviews,'cùng giờ hôm qua')},
       stats:{retention:92.5,true_retention:92.4,correct:172,tested:170,pace:tPace,milliseconds:2232000,reviews:186,streak:27},
       decks:[deck('101','Tiếng Anh — Từ vựng',4872,'blue',[deck('111','Từ vựng theo chủ đề',1520,'blue'),deck('112','Collocations & Phrasal Verbs',2180,'purple'),deck('113','Idioms',1172,'purple')]),deck('102','Tiếng Nhật — N5',1986,'pink'),deck('103','Y học cơ sở',1204,'green'),deck('104','Lịch sử Việt Nam',642,'amber')],
-      settings:{goal:200,custom_greeting:'',addon_version:'1.0.1-beta.2',whats_new_seen_version:'1.0.1-beta.2',update_notice_muted:false,animations:state.settings.animations ?? true,custom_ui_presets:state.settings.custom_ui_presets || [],custom_ui_active:state.settings.custom_ui_active || '',custom_ui_tour_seen:state.settings.custom_ui_tour_seen === true,theme_overrides:{},layout:state.settings.layout || defaultLayout,theme:'dusk',language:new URLSearchParams(location.search).get('lang')||'vi',language_pref:new URLSearchParams(location.search).get('lang')||'vi',welcome_dismissed:true,view:'list',last_study_deck:'101',study_budget:30,favorites:['101'],colors:{'101':'blue','102':'pink','103':'green','104':'amber','111':'blue','112':'purple','113':'purple'},resources:[{id:'r1',name:'500 Idioms thông dụng',kind:'pdf',detail:'12,4 MB',path:'Tài nguyên minh họa'},{id:'r2',name:'Từ vựng TOEIC',kind:'link',detail:'quizlet.com',path:'Liên kết minh họa'},{id:'r3',name:'Ngữ pháp tiếng Anh',kind:'epub',detail:'5,1 MB',path:'Tài nguyên minh họa'}]}};
+      settings:{goal:200,custom_greeting:'',addon_version:'1.1.0-beta',whats_new_seen_version:'1.1.0-beta',update_notice_muted:false,animations:state.settings.animations ?? true,custom_ui_presets:state.settings.custom_ui_presets || [],custom_ui_active:state.settings.custom_ui_active || '',custom_ui_tour_seen:state.settings.custom_ui_tour_seen === true,theme_overrides:{},layout:state.settings.layout || defaultLayout,theme:'dusk',language:new URLSearchParams(location.search).get('lang')||'vi',language_pref:new URLSearchParams(location.search).get('lang')||'vi',welcome_dismissed:true,view:'list',last_study_deck:'101',study_budget:30,favorites:['101'],colors:{'101':'blue','102':'pink','103':'green','104':'amber','111':'blue','112':'purple','113':'purple'},resources:[{id:'r1',name:'500 Idioms thông dụng',kind:'pdf',detail:'12,4 MB',path:'Tài nguyên minh họa'},{id:'r2',name:'Từ vựng TOEIC',kind:'link',detail:'quizlet.com',path:'Liên kết minh họa'},{id:'r3',name:'Ngữ pháp tiếng Anh',kind:'epub',detail:'5,1 MB',path:'Tài nguyên minh họa'}]}};
   }
   // Paint immediately from inline bootstrap when hosted in Anki so startup
   // feels instantaneous, then pull the prefetched full revlog snapshot if partial.

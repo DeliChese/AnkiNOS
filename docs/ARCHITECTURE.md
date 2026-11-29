@@ -1,6 +1,6 @@
 # AnkiNOS Architecture
 
-AnkiNOS replaces Anki's DeckBrowser and Overview WebViews, skins the Reviewer chrome (without touching `#qa` or Anki's native rating logic), and adds frameless/modal WebView tools (`Ctrl+K` Quick Commands and Contextual Notebook) — all running 100% offline with zero external runtime dependencies.
+AnkiNOS replaces Anki's DeckBrowser and Overview WebViews, skins the Reviewer chrome (without touching `#qa` or Anki's native rating logic), and adds frameless/modal WebView tools (`Ctrl+K` Quick Commands and Contextual Notebook). The add-on has no external runtime dependencies.
 
 ---
 

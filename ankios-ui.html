@@ -65,7 +65,7 @@
     <div class="nos-edge-handle" data-edge="right" aria-hidden="true" hidden><span></span></div>
 
     <aside class="nos-edge-dock glass" id="nos-edge-top" data-edge="top" aria-label="Tác vụ nhanh và nền" hidden>
-      <button type="button" class="rail-button edge-brand-btn" id="edge-brand-about" data-action="about" title="Giới thiệu AnkiNOS (v1.0.1 Beta 2)" aria-label="Giới thiệu AnkiNOS" aria-haspopup="dialog"><svg class="icon"><use href="#i-spark"/></svg><span data-i18n-skip>AnkiNOS</span></button>
+      <button type="button" class="rail-button edge-brand-btn" id="edge-brand-about" data-action="about" title="Giới thiệu AnkiNOS (v1.1.0 Beta)" aria-label="Giới thiệu AnkiNOS" aria-haspopup="dialog"><svg class="icon"><use href="#i-spark"/></svg><span data-i18n-skip>AnkiNOS</span></button>
       <button type="button" class="rail-button" data-action="sync" title="Đồng bộ Anki" aria-label="Đồng bộ Anki"><svg class="icon"><use href="#i-sync"/></svg><span>Đồng bộ</span></button>
       <button type="button" class="rail-button" id="edge-peek-toggle" data-action="edge_toggle_peek" title="Ngắm ảnh nền" aria-label="Ẩn hoặc hiện bảng để ngắm ảnh nền" aria-pressed="false"><svg class="icon"><use href="#i-eye"/></svg><span>Ngắm nền</span></button>
     </aside>
@@ -78,7 +78,7 @@
 
     <aside class="rail glass" aria-label="Điều hướng chính">
       <svg class="rail-elastic" viewBox="0 0 32 500" preserveAspectRatio="none" aria-hidden="true"><path class="rail-elastic-path" d="M0,0 L0,500 Q0,250 0,0 Z"/></svg>
-      <button class="brand" id="brand-about" data-action="about" title="Giới thiệu AnkiNOS (v1.0.1 Beta 2)" aria-label="Giới thiệu AnkiNOS" aria-haspopup="dialog"><svg class="icon"><use href="#i-spark"/></svg><span>NOS</span></button>
+      <button class="brand" id="brand-about" data-action="about" title="Giới thiệu AnkiNOS (v1.1.0 Beta)" aria-label="Giới thiệu AnkiNOS" aria-haspopup="dialog"><svg class="icon"><use href="#i-spark"/></svg><span>NOS</span></button>
       <div class="rail-main">
         <button class="rail-button active" data-nav-key="home" data-action="page" data-value="home" title="Tổng quan" aria-label="Tổng quan" aria-current="page"><svg class="icon"><use href="#i-home"/></svg><span>Tổng quan</span></button>
         <button class="rail-button" id="daily-toggle" data-nav-key="daily" data-action="page" data-value="daily" title="Lịch ôn" aria-label="Lịch ôn" aria-controls="daily-page" aria-current="false"><svg class="icon"><use href="#i-calendar"/></svg><span>Lịch ôn</span></button>
@@ -127,7 +127,7 @@
             <button type="button" class="update-pill-open" data-action="changelog" title="Xem điểm mới trong phiên bản này">
               <span class="update-pill-dot" aria-hidden="true"></span>
               <span>Mới</span>
-              <strong data-i18n-skip>v1.0.1 Beta 2</strong>
+              <strong data-i18n-skip>v1.1.0 Beta</strong>
             </button>
             <button type="button" class="update-pill-dismiss" data-action="dismiss_update_pill" aria-label="Ẩn thông báo cập nhật" title="Ẩn thông báo">×</button>
           </div>
@@ -694,7 +694,7 @@
 
               <div class="settings-card">
                 <div class="settings-group-title">Thư viện kiểu chữ</div>
-                <p class="theme-help">Chọn kiểu chữ ngoại tuyến cho giao diện AnkiNOS. Không thay đổi phông chữ gốc bên trong thẻ học của bạn.</p>
+                <p class="theme-help">Chọn kiểu chữ cho giao diện AnkiNOS. Phông chữ trong thẻ học dùng theo mẫu thẻ.</p>
                 <div class="font-grid" id="theme-font-grid" aria-label="Thư viện kiểu chữ"></div>
               </div>
 
@@ -1254,17 +1254,17 @@
             <div>
               <div class="about-title-row">
                 <h2 id="about-title">AnkiNOS</h2>
-                <span class="version-pill" data-i18n-skip>v1.0.1 Beta 2</span>
+                <span class="version-pill" data-i18n-skip>v1.1.0 Beta</span>
               </div>
-              <p class="section-caption">Không gian học tập kính mờ ngoại tuyến cho trí nhớ dài hạn</p>
+              <p class="section-caption">Không gian học tập cho Anki</p>
             </div>
           </div>
           <button type="button" class="icon-button" id="about-close" data-action="close_about" aria-label="Đóng giới thiệu" title="Đóng (Esc)"><svg class="icon"><use href="#i-close"/></svg></button>
         </div>
         <div class="info-modal-body">
           <div class="about-note">
-            <strong>Cảm ơn bạn đã đồng hành cùng AnkiNOS</strong>
-            <p>AnkiNOS vẫn đang được tiếp tục hoàn thiện qua từng phiên bản để trải nghiệm học Anki của bạn ngày càng nhẹ nhàng, mượt mà và dễ chịu hơn.</p>
+            <strong>Cảm ơn bạn đã sử dụng AnkiNOS</strong>
+            <p>Tùy chỉnh giao diện, theo dõi tiến độ và sắp xếp lịch ôn ngay trong Anki.</p>
           </div>
           <div class="about-pillars">
             <article class="about-pillar">
@@ -1285,15 +1285,15 @@
             </article>
           </div>
           <div class="about-specs">
-            <div><span>Phiên bản</span><strong data-i18n-skip>v1.0.1 Beta 2</strong></div>
+            <div><span>Phiên bản</span><strong data-i18n-skip>v1.1.0 Beta</strong></div>
             <div><span>Yêu cầu Anki</span><strong data-i18n-skip>Anki ≥ 25.02</strong></div>
-            <div><span>Hoạt động</span><strong>Hoàn toàn ngoại tuyến</strong></div>
             <div><span>Ngôn ngữ</span><strong>Tiếng Việt · English · 简体中文</strong></div>
           </div>
         </div>
         <div class="info-modal-foot">
           <button type="button" class="primary-button" data-action="guide"><svg class="icon small"><use href="#i-info"/></svg>Hướng dẫn</button>
           <button type="button" class="subtle-button" data-action="changelog">Nhật ký cập nhật</button>
+          <a class="subtle-button" href="https://github.com/DeliChese/AnkiNOS/issues">Báo lỗi / Góp ý</a>
           <button type="button" class="subtle-button" id="about-copy-diag" data-action="copy_diagnostics" title="Sao chép phiên bản Anki &amp; giao diện để gửi khi cần hỗ trợ — không gồm nội dung thẻ">Sao chép thông tin hỗ trợ</button>
           <button type="button" class="subtle-button" data-action="compatibility">Kiểm tra tương thích</button>
           <button type="button" class="subtle-button" data-action="backup_export">Sao lưu (.nosbackup)</button>
@@ -1312,9 +1312,9 @@
             <div>
               <div class="about-title-row">
                 <h2 id="changelog-title">Cập nhật AnkiNOS</h2>
-                <span class="version-pill" data-i18n-skip>v1.0.1 Beta 2</span>
+                <span class="version-pill" data-i18n-skip>v1.1.0 Beta</span>
               </div>
-              <p class="section-caption">Chọn mục có mũi tên để mở thẳng tính năng mới, hoặc xem lịch sử thay đổi theo phiên bản</p>
+              <p class="section-caption">Ngày phát hành <time datetime="2026-11-29">29/11/2026</time></p>
             </div>
           </div>
           <button type="button" class="icon-button" id="changelog-close" data-action="close_changelog" aria-label="Đóng bảng cập nhật" title="Đóng (Esc)"><svg class="icon"><use href="#i-close"/></svg></button>
@@ -1326,17 +1326,17 @@
         <div class="info-modal-body changelog-body">
           <div class="changelog-pane" id="cpane-highlights">
             <div class="changelog-highlights-grid">
+              <button type="button" class="changelog-card is-action" data-changelog-jump="pomodoro">
+                <strong>Đồng hồ Pomodoro</strong>
+                <p>Chọn chế độ học, đặt âm báo và theo dõi thời gian học, nghỉ ngay trong phiên ôn hoặc trên cửa sổ nổi.</p>
+              </button>
               <button type="button" class="changelog-card is-action" data-changelog-jump="custom_ui">
-                <strong>Custom UI Studio dễ chỉnh hơn</strong>
-                <p>Sắp xếp khối bằng kéo thả hoặc nhập thông số vị trí, kích thước và lớp hiển thị.</p>
+                <strong>Thiết kế giao diện có hướng dẫn</strong>
+                <p>Bắt đầu từ bản trống hoặc bố cục có sẵn, rồi kéo thả, đổi kích thước và chỉnh hiệu ứng từng khối.</p>
               </button>
-              <button type="button" class="changelog-card is-action" data-changelog-jump="motion">
-                <strong>Liquid Glass và thư viện chuyển động</strong>
-                <p>Phối chất liệu kính với bảng màu yêu thích, chọn kiểu chuyển cảnh và phát thử trước khi lưu.</p>
-              </button>
-              <button type="button" class="changelog-card is-action" data-changelog-jump="studio">
-                <strong>Căn khung ảnh dễ hơn</strong>
-                <p>Mở rộng vùng xem trước, thu phóng và kéo ảnh để lấy đúng bố cục.</p>
+              <button type="button" class="changelog-card is-action" data-changelog-jump="stats">
+                <strong>Bộ lọc Thống kê Anki</strong>
+                <p>Xem số liệu theo bộ thẻ, khoảng lịch sử hoặc truy vấn Anki, rồi mở các thẻ phù hợp trong Trình duyệt.</p>
               </button>
             </div>
           </div>
@@ -1345,8 +1345,23 @@
             <div class="changelog-timeline">
               <section class="changelog-release">
                 <div class="changelog-release-head">
-                  <strong data-i18n-skip>v1.0.1 Beta 2</strong>
+                  <strong data-i18n-skip>v1.1.0 Beta</strong>
                   <span class="changelog-tag is-new">Bản hiện tại</span>
+                  <time datetime="2026-11-29">29/11/2026</time>
+                </div>
+                <ul>
+                  <li>Thêm Pomodoro với các chế độ 25/5, 50/10, tùy chỉnh và đếm giờ, kèm cửa sổ nổi và âm báo học, nghỉ có thể cắt chỉnh.</li>
+                  <li>Xem thống kê Pomodoro theo tuần, tháng và năm. Sao lưu .nosbackup lưu cả lịch sử, cài đặt và âm báo tùy chỉnh.</li>
+                  <li>Thiết kế giao diện có hướng dẫn từng bước, bảng chỉnh sửa kéo được và chế độ Tự do để di chuyển, đổi kích thước khối.</li>
+                  <li>Tạo giao diện từ bản trống hoặc bố cục có sẵn, thêm nút chức năng và chỉnh màu, hiệu ứng từng thành phần.</li>
+                  <li>Lọc Thống kê Anki theo bộ thẻ, khoảng lịch sử và cú pháp tìm kiếm Anki. Mở các thẻ khớp bộ lọc trong Trình duyệt.</li>
+                  <li>Hiển thị số liệu hôm nay theo phạm vi đang xem và báo lỗi tải dữ liệu ngay trong trang Thống kê.</li>
+                  <li>Rút gọn lời chào lần đầu và phần Giới thiệu.</li>
+                </ul>
+              </section>
+              <section class="changelog-release">
+                <div class="changelog-release-head">
+                  <strong data-i18n-skip>v1.0.1 Beta 2</strong>
                 </div>
                 <ul>
                   <li>Custom UI Studio dễ chỉnh hơn</li>
@@ -1370,9 +1385,9 @@
                   <span class="changelog-tag is-note">Trước đó</span>
                 </div>
                 <ul>
-                  <li>Mở rộng lên 16 bảng màu, 8 kiểu chữ ngoại tuyến, tùy chỉnh màu từng thành phần và nút trả lời trong phiên ôn.</li>
+                  <li>Mở rộng lên 16 bảng màu, 8 kiểu chữ, tùy chỉnh màu từng thành phần và nút trả lời trong phiên ôn.</li>
                   <li>Thêm bố cục 4 Cạnh (ẩn 4 dock để ngắm trọn ảnh nền), chế độ ngắm ảnh nền thuần và hỗ trợ tiếng Trung giản thể.</li>
-                  <li>Bổ sung Hướng dẫn sử dụng ngoại tuyến và màn hình chào mừng cho người dùng mới.</li>
+                  <li>Bổ sung Hướng dẫn sử dụng và màn hình chào mừng cho người dùng mới.</li>
                 </ul>
               </section>
               <section class="changelog-release">
@@ -1381,7 +1396,7 @@
                   <span class="changelog-tag is-note">Ra mắt</span>
                 </div>
                 <ul>
-                  <li>Ra mắt giao diện kính mờ ngoại tuyến cho Anki với 6 bố cục, ANOS Daily Scheduler, Thống kê gốc, Media Studio, Focus Mode, Lệnh nhanh (Ctrl+K), Sổ tay và sao lưu .nosbackup.</li>
+                  <li>Ra mắt giao diện kính mờ cho Anki với 6 bố cục, ANOS Daily Scheduler, Thống kê gốc, Media Studio, Focus Mode, Lệnh nhanh (Ctrl+K), Sổ tay và sao lưu .nosbackup.</li>
                 </ul>
               </section>
             </div>
@@ -1518,7 +1533,7 @@
           </div>
         </div>
         <div class="info-modal-foot">
-          <button type="button" class="subtle-button" data-action="about">Về AnkiNOS (v1.0.1 Beta 2)</button>
+          <button type="button" class="subtle-button" data-action="about">Về AnkiNOS (v1.1.0 Beta)</button>
           <span class="toolbar-spacer"></span>
           <button type="button" class="primary-button" data-action="close_guide">Đã hiểu</button>
         </div>
@@ -1530,10 +1545,10 @@
         <div class="welcome-brand-pill" data-i18n-skip>
           <span class="welcome-logo-mark" aria-hidden="true"><svg class="icon"><use href="#i-spark"/></svg></span>
           <span class="welcome-wordmark">Anki<strong>NOS</strong></span>
-          <span class="version-pill">v1.0.1 Beta 2</span>
+          <span class="version-pill">v1.1.0 Beta</span>
         </div>
-        <h1 id="welcome-title">Cảm ơn bạn đã dùng thử AnkiNOS!</h1>
-        <p class="welcome-copy">AnkiNOS làm mới không gian học cho gọn và dịu mắt hơn mà vẫn giữ nguyên toàn bộ thẻ học của bạn. Vì có vài nút và cách dùng mới, bạn có thể xem nhanh Hướng dẫn hoặc vào Cài đặt bất cứ lúc nào.</p>
+        <h1 id="welcome-title">Chào mừng bạn đến với AnkiNOS!</h1>
+        <p class="welcome-copy">Chọn một bộ thẻ để bắt đầu ôn, hoặc mở Hướng dẫn để làm quen với giao diện.</p>
         <div class="welcome-cta-row">
           <button type="button" class="welcome-continue-btn" id="welcome-dismiss" data-action="dismiss_welcome">Bắt đầu ngay</button>
         </div>

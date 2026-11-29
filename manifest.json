@@ -2,7 +2,7 @@
   "name": "AnkiNOS — Glass Dashboard",
   "package": "NOS",
   "author": "AnkiNOS",
-  "version": "1.0.1-beta.2",
+  "version": "1.1.0-beta",
   "min_point_version": 250200,
   "homepage": "",
   "conflicts": []
