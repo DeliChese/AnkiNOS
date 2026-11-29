@@ -5,6 +5,7 @@ import html
 import json
 import os
 from pathlib import Path
+from random import choice
 import re
 import sys
 from typing import Any, Callable
@@ -19,6 +20,7 @@ from .pomodoro_store import (
     MAX_ALERT_MS,
     MAX_AUDIO_START_MS,
     POMODORO_DEFAULTS,
+    UI_MODES,
     PomodoroStore,
     clean_pomodoro_settings,
     delete_custom_sound,
@@ -38,6 +40,7 @@ _store_profile: str | None = None
 _tick_timer: QTimer | None = None
 _blur_guard: QObject | None = None
 _float_dialog: "PomodoroFloatDialog | None" = None
+_return_widget_mode: str | None = None
 _pending_start: tuple[str, str, dict[str, Any]] | None = None
 _sound_uploads: dict[str, object] = {}
 _tick_counter = 0
@@ -90,9 +93,15 @@ def pomodoro_store() -> PomodoroStore:
 
 def current_payload() -> dict[str, Any]:
     store = pomodoro_store()
+    config = _public_pomo_config()
+    status = store.status()
+    mode = config["ui_mode"]
+    if mode == "frame":
+        mode = (_return_widget_mode if status["active"] and status["target_seconds"] > 0 else None) or "pill"
     return {
-        "state": store.status(),
-        "config": _public_pomo_config(),
+        "state": status,
+        "config": config,
+        "widget_mode": mode,
         "float_open": bool(_float_dialog is not None and not _float_dialog.closed and _float_dialog.isVisible()),
     }
 
@@ -154,6 +163,8 @@ def broadcast_state(*, edit_sound: str | None = None) -> None:
         data = json.dumps({**payload, "edit_sound": edit_sound}, ensure_ascii=True)
         mw.web.eval(f"window.NOSPomodoro && window.NOSPomodoro.receive({data});")
     if _float_dialog is not None and _float_dialog.live():
+        if _float_dialog.ui_mode != payload["widget_mode"]:
+            _float_dialog.apply_ui_size(payload["widget_mode"])
         _float_dialog.send_state(json.dumps({**payload, "play_alert": not main_visible}, ensure_ascii=True))
 
 
@@ -264,6 +275,7 @@ def _remove_custom_sound(slot: str) -> None:
 
 
 def handle_action(payload: dict[str, Any]) -> None:
+    global _return_widget_mode
     op = str(payload.get("op") or "")
     store = pomodoro_store()
     did, dname = _current_deck_info()
@@ -294,12 +306,14 @@ def handle_action(payload: dict[str, Any]) -> None:
                 deck_name=dname,
                 cfg=_current_pomo_config(),
             )
+            _return_widget_mode = None
         elif op == "pause":
             store.pause()
         elif op == "resume":
             store.resume()
         elif op == "stop":
             store.stop("stopped")
+            _return_widget_mode = None
         elif op == "switch":
             phase = payload.get("phase")
             store.switch_phase(
@@ -317,9 +331,9 @@ def handle_action(payload: dict[str, Any]) -> None:
         elif op == "config":
             values = payload.get("values")
             if isinstance(values, dict):
+                if values.get("ui_mode") in UI_MODES:
+                    _return_widget_mode = None
                 _persist_pomo_patch(values)
-                if _float_dialog is not None and _float_dialog.live():
-                    _float_dialog.apply_ui_size(_current_pomo_config().get("ui_mode", "pill"))
         elif op == "pick_sound":
             _pick_custom_sound(str(payload.get("slot") or "study"))
             return
@@ -351,7 +365,7 @@ class PomodoroFloatDialog(QDialog):
         "pill": (244, 58),
         "ring": (244, 290),
         "flip": (276, 198),
-        "ambient": (340, 34),
+        "candle": (250, 228),
     }
 
     def __init__(self):
@@ -360,7 +374,8 @@ class PomodoroFloatDialog(QDialog):
         self.collection = mw.col
         self.closed = False
         self.minimized = False
-        self._ui_mode = _current_pomo_config().get("ui_mode", "pill")
+        payload = current_payload()
+        self.ui_mode = payload["widget_mode"]
         self.setWindowTitle(_t("AnkiNOS · Pomodoro"))
         is_wayland = (
             sys.platform.startswith("linux")
@@ -392,12 +407,12 @@ class PomodoroFloatDialog(QDialog):
         self.web.set_bridge_command(self.bridge, self)
         layout.addWidget(self.web)
 
-        self.apply_ui_size(self._ui_mode)
+        self.apply_ui_size(self.ui_mode)
         host = mw.frameGeometry()
         corner = _current_pomo_config().get("widget_corner", "bottom-right")
         x = host.left() + 24 if corner.endswith("left") else max(host.left() + 16, host.right() - self.width() - 28)
         y = host.top() + 56 if corner.startswith("top") else max(host.top() + 40, host.bottom() - self.height() - 48)
-        self.move(x, y)
+        self._move_within_screen(x, y)
 
         body = re.search(
             r"<body[^>]*>(.*?)</body>",
@@ -420,7 +435,7 @@ class PomodoroFloatDialog(QDialog):
             "native": True,
             "frameless": self._use_frameless,
             "settings": appearance,
-            "pomodoro": current_payload(),
+            "pomodoro": payload,
         }
         body += '<textarea id="nos-pomo-float-bootstrap" hidden>' + html.escape(json.dumps(initial, ensure_ascii=True)) + "</textarea>"
         package = mw.addonManager.addonFromModule(__package__)
@@ -442,36 +457,48 @@ class PomodoroFloatDialog(QDialog):
     def live(self) -> bool:
         return not self.closed and mw.col is self.collection and mw.pm.name == self.profile
 
+    def _move_within_screen(self, x: int, y: int) -> None:
+        screen = self.screen()
+        if screen is not None:
+            bounds = screen.availableGeometry()
+            frame = self.frameGeometry()
+            x = max(bounds.left(), min(x, bounds.right() - frame.width() + 1))
+            y = max(bounds.top(), min(y, bounds.bottom() - frame.height() + 1))
+        self.move(x, y)
+
     def _apply_mask(self) -> None:
         if not self._use_mask:
             return
         w, h = self.width(), self.height()
         if w <= 0 or h <= 0:
             return
-        radius = 16.0 if (self.minimized or self._ui_mode in {"pill", "ambient"}) else 22.0
+        radius = 16.0 if (self.minimized or self.ui_mode == "pill") else 22.0
         path = QPainterPath()
         path.addRoundedRect(QRectF(0, 0, float(w), float(h)), radius, radius)
         self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def apply_ui_size(self, ui_mode: str) -> None:
-        self._ui_mode = ui_mode if ui_mode in self._SIZES else "pill"
+        self.ui_mode = ui_mode if ui_mode in self._SIZES else "pill"
         if self.minimized:
             self.setFixedSize(156, 44)
         else:
-            w, h = self._SIZES[self._ui_mode]
+            w, h = self._SIZES[self.ui_mode]
             self.setFixedSize(w, h)
         self._apply_mask()
+        if self.isVisible():
+            pos = self.pos()
+            self._move_within_screen(pos.x(), pos.y())
 
     def set_minimized(self, minimized: bool) -> None:
         if self.minimized == minimized:
             return
         self.minimized = minimized
-        self.apply_ui_size(self._ui_mode)
+        self.apply_ui_size(self.ui_mode)
         if minimized:
             host = mw.frameGeometry()
             x = max(host.left() + 16, host.right() - self.width() - 24)
             y = max(host.top() + 16, host.bottom() - self.height() - 28)
-            self.move(x, y)
+            self._move_within_screen(x, y)
         if self.live():
             val = json.dumps({"minimized": self.minimized})
             self.web.eval(f"window.NOSPomodoroFloat && window.NOSPomodoroFloat.setMinimized({val});")
@@ -585,13 +612,18 @@ def _tick() -> None:
 
 
 def _on_state_change(new: str, old: str) -> None:
-    global _pending_start
+    global _pending_start, _return_widget_mode
+    if old == "review" and new != "review" and _store is not None and _store.session_id and _store.target > 0:
+        if _current_pomo_config()["ui_mode"] == "frame":
+            _return_widget_mode = choice([mode for mode in ("pill", "ring", "flip") if mode != _return_widget_mode])
+        QTimer.singleShot(50, broadcast_state)
     if new == "review" and old != "review":
         did, dname = _current_deck_info()
         planned, _pending_start = _pending_start, None
         if callable(_enabled) and _enabled():
             if planned and planned[:2] == (mw.pm.name, str(mw.col.decks.selected())):
                 opts = planned[2]
+                _return_widget_mode = None
                 pomodoro_store().start(
                     mode=opts.get("mode"),
                     phase="study",
@@ -613,7 +645,7 @@ def _on_answered(_reviewer: Any, _card: Any, _ease: int) -> None:
 
 
 def _profile_close() -> None:
-    global _store, _store_profile, _pending_start
+    global _store, _store_profile, _pending_start, _return_widget_mode
     close_floating_widget()
     _sound_uploads.clear()
     if _store is not None:
@@ -621,6 +653,7 @@ def _profile_close() -> None:
     _store = None
     _store_profile = None
     _pending_start = None
+    _return_widget_mode = None
 
 
 def install(

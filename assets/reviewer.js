@@ -38,9 +38,6 @@
   shell.style.zoom = String(([85, 90, 100, 110, 120].includes(initial.ui_scale) ? initial.ui_scale : 100) / 100);
   shell.classList.toggle('lite-mode', !!initial.lite_mode);
   shell.classList.toggle('no-blur', initial.blur === false);
-  const motionDisabled = initial.animations === false || !!initial.lite_mode;
-  shell.classList.toggle('no-motion', motionDisabled);
-  shell.dataset.animations = motionDisabled ? 'off' : 'on';
 
   $('nos-review-header').innerHTML = `<button data-nos-review="back" aria-label="Về danh sách bộ thẻ"><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h14"/></svg><span class="nos-back-label">Bộ thẻ</span></button><div id="nos-review-heading"><span id="nos-review-deck" data-i18n-skip></span><span id="nos-review-progress" data-i18n-skip></span></div><div id="nos-review-tools"><span id="nos-review-side" data-i18n-skip>Mặt trước</span><button data-nos-review="more" aria-label="Tùy chọn thẻ" title="Tùy chọn thẻ (M)">⋯</button></div>`;
   const notebookButton = document.createElement('button');
@@ -65,9 +62,42 @@
   const format = () => (window.NOSI18n ? window.NOSI18n.numberFormat() : new Intl.NumberFormat('vi-VN'));
   const card = $('nos-review-card');
   const cardAlpha = Number.isInteger(initial.reviewer_card_opacity) ? Math.min(100, Math.max(20, initial.reviewer_card_opacity)) : 100;
-  if (card) card.dataset.translucent = cardAlpha < 100 ? 'true' : 'false';
-  let lastState = {side: 'question', answered: initial.answered || 0};
+  card.dataset.translucent = cardAlpha < 100 ? 'true' : 'false';
+  let lastState = {side: 'question', answered: initial.answered || 0, card: initial.card};
   let frame = 0, lastBackground = '', lastImage = '';
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const motionOff = () => reducedMotion.matches || initial.animations === false || !!initial.lite_mode;
+  const cardMotion = ['flip', 'slide', 'none'].includes(initial.reviewer_motion) ? initial.reviewer_motion : 'flip';
+  let sideTimer = 0;
+  let cardAnimation;
+
+  function syncMotionPreference() {
+    const off = motionOff();
+    shell.classList.toggle('no-motion', off);
+    shell.dataset.animations = off ? 'off' : 'on';
+    if (off) {
+      cardAnimation?.cancel();
+      clearTimeout(sideTimer);
+      $('nos-review-side').classList.remove('nos-side-pulse');
+    }
+  }
+  syncMotionPreference();
+  reducedMotion.addEventListener('change', syncMotionPreference);
+
+  function animateCard(revealAnswer) {
+    cardAnimation?.cancel();
+    if (motionOff() || cardMotion === 'none' || typeof card.animate !== 'function') return;
+    const flip = revealAnswer && cardMotion === 'flip';
+    const transforms = flip
+      ? ['perspective(1600px) rotateY(-68deg) scale(.982)', 'perspective(1600px) rotateY(0deg) scale(1)']
+      : [`translate3d(0, ${revealAnswer ? -9 : 14}px, 0) scale(.986)`, 'translate3d(0, 0, 0) scale(1)'];
+    // Animate the NOS wrapper after Anki has rendered the face. The card stays interactive.
+    cardAnimation = card.animate(transforms.map(transform => ({transform})), {
+      id: flip ? 'nos-review-flip' : 'nos-review-slide',
+      duration: flip ? 520 : 450,
+      easing: 'cubic-bezier(.22,.68,.3,1)',
+    });
+  }
 
   // Use Anki's own no-fade path, also used by its software renderer.
   window.qFade = 0;
@@ -94,14 +124,17 @@
     });
   }
 
-  let sideTimer = 0;
   function setState(value) {
+    const previous = lastState;
     lastState = value;
-    const changed = shell.dataset.side !== value.side;
+    const changed = previous.side !== value.side;
+    const nextCard = value.side === 'question' &&
+      (changed || (previous.card != null && value.card != null && previous.card !== value.card));
+    if (nextCard || (changed && value.side === 'answer')) animateCard(value.side === 'answer');
     shell.dataset.side = value.side;
     const sidePill = $('nos-review-side');
     sidePill.textContent = tr(value.side === 'answer' ? 'Đáp án' : 'Mặt trước');
-    if (changed && !shell.classList.contains('no-motion')) {
+    if (changed && !motionOff()) {
       sidePill.classList.remove('nos-side-pulse');
       void sidePill.offsetWidth;
       sidePill.classList.add('nos-side-pulse');
@@ -119,7 +152,7 @@
 
   window.NOSReview = {setState, setLanguage};
   syncCardStyleNow();
-  setState({side: 'question', answered: initial.answered || 0});
+  setState(lastState);
   document.addEventListener('nos:language', () => {
     renderDeckTitle();
     setState(lastState);

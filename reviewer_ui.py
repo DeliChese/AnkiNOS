@@ -121,6 +121,7 @@ def _review_content(content: Any, context: Any) -> None:
             "blur": current_settings.get("blur", True),
             "lite_mode": bool(current_settings.get("lite_mode", False)),
             "animations": current_settings.get("animations", True),
+            "reviewer_motion": current_settings.get("reviewer_motion", "flip"),
         }
         card_label = html.escape(_t("Nội dung thẻ"), quote=True)
         content.body = (
@@ -159,9 +160,20 @@ def _content(content: Any, context: Any) -> None:
 
 
 def _show(card: Any, side: str) -> None:
-    if _enabled() and mw.state == "review":
-        value = json.dumps({"side": side, "answered": _answered, "card": str(card.id)})
-        mw.web.eval(f"window.NOSReview && window.NOSReview.setState({value});")
+    if not _enabled() or mw.state != "review":
+        return
+    reviewer = mw.reviewer
+    if getattr(reviewer.card, "id", None) != card.id or reviewer.state != side:
+        return
+    value = json.dumps({"side": side, "answered": _answered, "card": str(card.id)})
+    # The native reviewer serializes card rendering, including media preparation and MathJax.
+    mw.web.eval(
+        "(() => {"
+        f" const update = () => window.NOSReview?.setState({value});"
+        " if (typeof window._queueAction === 'function') window._queueAction(update);"
+        " else update();"
+        " })();"
+    )
 
 
 def _question(card: Any) -> None:

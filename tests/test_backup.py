@@ -277,6 +277,45 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(len(applied[0]["custom_ui_presets"]), 1)
         self.assertEqual(applied[0]["custom_ui_presets"][0]["name"], "Tối giản")
 
+    def test_composed_layouts_and_reviewer_motion_round_trip(self):
+        preset = {
+            "id": "composed", "name": "Góc học", "home_composed": True, "blocks": [],
+            "background_fx": "quiet",
+            "topbar": {
+                "align": "end", "effects": {"colors": {"surface": "#23274e", "accent": "#a9b1ff"}}, "items": [
+                    {"id": "open_cards", "type": "button", "tool": "library", "icon": "layers",
+                     "title": "Bộ thẻ của tôi", "effects": {"enter": "drop", "duration": 640, "colors": {"text": "#eef0ff"}}},
+                ],
+            },
+            "nav": {
+                "placement": "bottom", "show_brand": False, "order": ["browse_cards"],
+                "item_effects": {"home": {"colors": {"accent": "#7bedbd"}}},
+                "buttons": [{"id": "browse_cards", "type": "button", "tool": "browse", "effects": {"hover": "float"}}],
+            },
+        }
+        archive = backup.export_archive(
+            self.root, "Alice", {
+                **self.settings, "custom_ui_active": preset["id"], "custom_ui_presets": [preset],
+                "reviewer_motion": "slide", "custom_ui_tour_seen": True,
+            },
+            self.root / "composed.nosbackup",
+        )
+        preview = backup.inspect_archive(self.root, archive)
+        applied = []
+        backup.restore_archive(self.root, "Bob", archive, preview["archive_sha256"], {}, applied.append)
+        self.assertEqual(applied[0]["custom_ui_active"], "composed")
+        self.assertEqual(applied[0]["reviewer_motion"], "slide")
+        self.assertTrue(applied[0]["custom_ui_tour_seen"])
+        result = applied[0]["custom_ui_presets"][0]
+        self.assertTrue(result["home_composed"])
+        self.assertEqual(result["blocks"], [])
+        self.assertEqual(result["background_fx"], "quiet")
+        self.assertEqual(result["topbar"], preset["topbar"])
+        self.assertEqual(result["nav"]["order"][0], "browse_cards")
+        self.assertFalse(result["nav"]["show_brand"])
+        self.assertEqual(result["nav"]["item_effects"], preset["nav"]["item_effects"])
+        self.assertEqual(result["nav"]["buttons"], preset["nav"]["buttons"])
+
     def test_pomodoro_database_and_audio_round_trip(self):
         from nos_backup_test.pomodoro_store import PomodoroStore, save_custom_sound
         store = PomodoroStore(self.root, "Alice")
@@ -286,13 +325,20 @@ class BackupTests(unittest.TestCase):
         snd_src = self.root / "ding.mp3"
         snd_src.write_bytes(b"ID3" + b"\x00" * 48)
         entry = {**save_custom_sound(self.root, "Alice", snd_src), "start_ms": 1250, "duration_ms": 2750}
-        settings = {**self.settings, "pomodoro": {"mode": "long", "ui_mode": "ring", "sound_study_end": "custom", "custom_study_sound": entry}}
+        widget_position = {"x": 240, "y": 820}
+        colors = {"surface": "#1b2840", "text": "#f0f7ff", "study": "#92b8fc", "break": "#8ae9b2"}
+        settings = {**self.settings, "pomodoro": {
+            "mode": "long", "ui_mode": "frame", "sound_study_end": "custom", "custom_study_sound": entry,
+            "widget_position": widget_position, "colors": colors,
+        }}
         archive = backup.export_archive(self.root, "Alice", settings, self.root / "pomo.nosbackup")
         preview = backup.inspect_archive(self.root, archive)
         self.assertGreaterEqual(preview["pomodoro"]["sessions"], 1)
         restored = []
         backup.restore_archive(self.root, "Bob", archive, preview["archive_sha256"], {}, restored.append)
-        self.assertEqual(restored[-1]["pomodoro"]["ui_mode"], "ring")
+        self.assertEqual(restored[-1]["pomodoro"]["ui_mode"], "frame")
+        self.assertEqual(restored[-1]["pomodoro"]["widget_position"], widget_position)
+        self.assertEqual(restored[-1]["pomodoro"]["colors"], colors)
         self.assertEqual(restored[-1]["pomodoro"]["custom_study_sound"], entry)
         bob_audio = backup.profile_dir(self.root, "Bob") / "pomodoro_audio" / f"{entry['id']}.mp3"
         self.assertTrue(bob_audio.is_file())

@@ -40,6 +40,7 @@ try {
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await cdp('Runtime.enable');
   await cdp('Page.enable');
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1080,deviceScaleFactor:1,mobile:false});
   await cdp('Page.navigate',{url:pathToFileURL(join(root,'ankios-ui.html')).href});
   for(let i=0;i<100;i++){if(await evaluate(`!!document.getElementById('nos-app') && !!window.AnkiNOS && document.getElementById('connection').textContent.includes('Bản xem trước')`))break;await new Promise(r=>setTimeout(r,100));}
@@ -51,7 +52,15 @@ try {
   const updateLayoutSettings = patch => evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),...${JSON.stringify(patch)}}})`);
   assert.equal(await layout(), 'aurora');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#layout-menu [data-layout-id]'), button=>button.dataset.layoutId)`), layouts);
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  const auroraMotion = () => evaluate(`getComputedStyle(document.querySelector('.nos-aurora i')).animationName`);
+  await updateLayoutSettings({animations:true});
+  assert.equal(await auroraMotion(), 'nos-drift-a', 'The explicit AnkiNOS setting restores built-in motion on Windows');
+  await updateLayoutSettings({animations:null});
+  assert.equal(await auroraMotion(), 'none', 'Automatic motion follows the OS setting');
   await updateLayoutSettings({animations: false});
+  assert.equal(await auroraMotion(), 'none');
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await click('#profile-toggle');
   await click('#layout-toggle');
   assert.equal(await evaluate(`document.getElementById('profile-panel').hidden`), true);
@@ -360,6 +369,20 @@ try {
   await evaluate(`(()=>{const budget=document.getElementById('study-budget');budget.value='long';budget.dispatchEvent(new Event('change'));document.getElementById('study-focus').click();document.getElementById('study-now').click()})()`);
   assert.deepEqual(await evaluate(`window.__studyCommands.filter(x=>x.action==='quick_study')`),
     [{action:'quick_study',id:'101',pomodoro:{mode:'long'}},{action:'quick_study',id:'101'}]);
+  await click('#study-pomo-setup');
+  assert.equal(await evaluate(`document.getElementById('nos-pomo-heading').textContent`), 'Đặt giờ Pomodoro');
+  await click('#nos-pomo-popover [data-pomo-mode="custom"]');
+  await evaluate(`(() => {
+    for (const [id, value] of [['nos-pomo-study-min', '32'], ['nos-pomo-break-min', '7']]) {
+      const input = document.getElementById(id);
+      input.value = value;
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  })()`);
+  await click('#nos-pomo-start-btn');
+  assert.deepEqual(await evaluate(`window.__studyCommands.at(-1)`),
+    {action:'quick_study',id:'101',pomodoro:{mode:'custom',study_minutes:32,break_minutes:7}});
+  assert.equal(await evaluate(`document.getElementById('nos-pomo-popover').hidden`), true);
   await evaluate(`window.NOSStudy.receive({timing:{all:{samples:4,median_ms:null}},decks:{}})`);
   assert(await evaluate(`document.getElementById('study-estimate').textContent.includes('Chưa đủ 20')`));
   assert.equal(await evaluate(`document.getElementById('study-focus').disabled`),false,'Sparse data must not prevent a study session');
@@ -368,14 +391,56 @@ try {
   await click('#study-insights-list button');
   assert.deepEqual(await evaluate(`window.__studyCommands.at(-1)`),{action:'insight_browse',id:'101',kind:'retention_drop'});
   await evaluate(`window.AnkiNOS.studioCommand=window.__realStudyCommand;window.NOSStudy.refresh(true);const budget=document.getElementById('study-budget');budget.value='classic';budget.dispatchEvent(new Event('change'))`);
-  // Exercise Pomodoro Popover (4 modes, 4 UI modes) & Pomodoro Statistics combo chart (week/month/year + filters + line metrics).
+  // Exercise the timer options, clock faces, and Pomodoro Statistics combo chart.
   await click('#pomodoro-toggle');
-  assert.equal(await evaluate(`!document.getElementById('nos-pomo-popover').hidden && document.querySelectorAll('#nos-pomo-popover [data-pomo-mode]').length === 4 && document.querySelectorAll('#nos-pomo-popover [data-pomo-ui]').length === 4`),true,'Pomodoro popover must expose all 4 modes and 4 UI styles');
+  assert.equal(await evaluate(`!document.getElementById('nos-pomo-popover').hidden && document.querySelectorAll('#nos-pomo-popover [data-pomo-mode]').length === 4 && document.querySelectorAll('#nos-pomo-popover [data-pomo-ui]').length === 5`),true,'Pomodoro setup exposes five clock faces');
+  await click('#nos-pomo-popover [data-pomo-ui="frame"]');
+  assert(await evaluate(`document.querySelector('#nos-pomo-popover .nos-pomo-clock-frame .nos-pomo-sticker-star') &&
+    document.querySelector('[data-pomo-ui="frame"]').getAttribute('aria-pressed') === 'true'`), 'The border is selectable and has a live preview');
   await click('#nos-pomo-popover [data-pomo-ui="ring"]');
   await click('#nos-pomo-start-btn');
   assert.equal(await evaluate(`!document.getElementById('nos-pomo-dock-widget').hidden && !!document.querySelector('#nos-pomo-dock-widget .nos-pomo-clock-ring')`),true,'Ring UI mode must show floating corner widget when running');
-  await click('#nos-pomo-popover [data-pomo-ui="ambient"]');
-  assert.equal(await evaluate(`!document.getElementById('nos-pomo-ambient-bar').hidden`),true,'Zen Ambient mode must display slim top edge bar');
+  await click('#nos-pomo-popover [data-pomo-ui="candle"]');
+  assert.equal(await evaluate(`!!document.querySelector('#nos-pomo-dock-widget .nos-pomo-candle-flame') &&
+    document.querySelectorAll('#nos-pomo-dock-widget .nos-pomo-candle-ember').length === 2 &&
+    !document.querySelector('[data-pomo-ui="ambient"], #nos-pomo-ambient-bar, .nos-pomo-dock-bar')`), true,
+    'The candle has a separate flame and embers without a drag strip');
+  await evaluate(`window.NOSPomodoro.receive({state:{...window.NOSPomodoro.getState(), seconds:750, paused:true}})`);
+  assert.equal(await evaluate(`document.querySelector('#nos-pomo-dock-widget .nos-pomo-clock-candle').style.getPropertyValue('--pomo-left')`), '0.5000');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#nos-pomo-dock-widget .nos-pomo-candle-flame')).animationName`), 'none');
+  await evaluate(`(() => {
+    const colors = document.querySelector('#nos-pomo-popover [data-pomo-section="colors"]');
+    colors.open = true;
+    for (const role of ['text', 'surface']) {
+      const input = colors.querySelector('[data-pomo-color="' + role + '"]');
+      input.value = '#edf5ff';
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  })()`);
+  assert(await evaluate(`(() => {
+    const pop = document.getElementById('nos-pomo-popover');
+    const style = getComputedStyle(pop);
+    const surface = style.getPropertyValue('--surface').trim();
+    const selected = pop.querySelector('[data-pomo-mode][aria-pressed="true"]');
+    const hex = rgb => '#' + rgb.match(/[0-9]+/g).map(channel => Number(channel).toString(16).padStart(2, '0')).join('');
+    const durationColor = hex(getComputedStyle(selected.querySelector('small')).color);
+    const selectedSurface = hex(getComputedStyle(selected).backgroundColor);
+    return surface === '#edf5ff' && window.NOSTheme.contrast(surface, style.getPropertyValue('--text').trim()) >= 4.5 &&
+      window.NOSTheme.contrast(selectedSurface, durationColor) >= 4.5 &&
+      getComputedStyle(document.getElementById('nos-app')).getPropertyValue('--surface').trim() !== surface;
+  })()`), 'Pomodoro custom colors keep text readable and stay in the timer');
+  await click('#nos-pomo-popover [data-pomo-reset-colors]');
+  await click('#nos-pomo-popover [data-pomo-close]');
+  const candlePosition = await evaluate(`(() => {
+    const {left, top, width, height} = document.querySelector('#nos-pomo-dock-widget .nos-pomo-candle').getBoundingClientRect();
+    return {x:left + width / 2, y:top + height / 2};
+  })()`);
+  await cdp('Input.dispatchMouseEvent', {type:'mousePressed', ...candlePosition, button:'left', buttons:1, clickCount:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', x:candlePosition.x-170, y:candlePosition.y-80, button:'left', buttons:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', x:candlePosition.x-170, y:candlePosition.y-80, button:'left', clickCount:1});
+  assert(await evaluate(`document.getElementById('nos-pomo-dock-widget').hasAttribute('data-positioned') &&
+    window.NOSPomodoro.getConfig().widget_position !== null`), 'Dragging the face saves the timer position');
+  await click('#pomodoro-toggle');
   await click('#nos-pomo-popover [data-pomo-op="stop"]');
   await click('#nos-pomo-popover [data-pomo-ui="pill"]');
   await click('#nos-pomo-popover [data-pomo-close]');
@@ -561,48 +626,144 @@ try {
   assert.equal(await evaluate(`document.getElementById('changelog-dialog').open && document.getElementById('update-pill').hidden`),true,'Clicking update pill must open Changelog and clear pill');
   await click('[data-changelog-tab="history"]');
   assert.equal(await evaluate(`!document.getElementById('cpane-history').hidden`),true,'Changelog tab must show version history');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.changelog-release')).borderTopStyle`), 'solid', 'Release history uses its original card style');
   await click('[data-changelog-tab="highlights"]');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.changelog-highlights-grid')).display`), 'grid', 'Highlights use the restored card grid');
   await click('[data-changelog-jump="custom_ui"]');
   assert.equal(await evaluate(`!document.getElementById('changelog-dialog').open && document.getElementById('custom-ui-dialog').open`),true,'Clicking Custom UI highlight card must jump straight to Custom UI Studio');
-  await click('[data-cui-tab="blocks"]');
-  await click('[data-cui-add="memo"]');
-  await evaluate(`{
-    const field = document.querySelector('[data-cui-geometry="x"]');
-    field.value = '132';
-    field.dispatchEvent(new Event('change', {bubbles:true}));
+  assert.equal(await evaluate(`!document.getElementById('cui-tour').hidden`), true, 'First open shows the designer tour');
+  await click('#cui-tour-skip');
+  assert.equal(await evaluate(`document.getElementById('cui-tour').hidden && window.AnkiNOS.getSettings().custom_ui_tour_seen`), true);
+  const grip = await evaluate(`(() => {
+    const {left, top, width, height} = document.getElementById('cui-move').getBoundingClientRect();
+    return {x:left + width/2, y:top + height/2};
+  })()`);
+  await cdp('Input.dispatchMouseEvent', {type:'mousePressed', ...grip, button:'left', buttons:1, clickCount:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', x:grip.x-300, y:grip.y+70, button:'left', buttons:1});
+  await cdp('Input.dispatchMouseEvent', {type:'mouseReleased', x:grip.x-300, y:grip.y+70, button:'left', buttons:0, clickCount:1});
+  const panelLeft = () => evaluate(`document.getElementById('custom-ui-dialog').getBoundingClientRect().left`);
+  assert(await panelLeft() < grip.x - 260, 'Dragging the handle moves the editor over the canvas');
+  const movedLeft = await panelLeft();
+  await evaluate(`document.getElementById('cui-move').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
+  assert.equal(await panelLeft(), movedLeft + 24, 'The grip supports keyboard movement');
+  await click('#cui-reset-position');
+  assert(await panelLeft() > movedLeft + 200, 'Reset goes back to the default position');
+  await click('#cui-tour-help');
+  assert.equal(await evaluate(`!document.getElementById('cui-tour').hidden`), true, 'Help reopens the guide on demand');
+  assert.equal(await evaluate(`document.getElementById('cui-tour-progress').value`), 1);
+  await click('#cui-tour-close');
+  const cuiField = (selector, value, type = 'change') => evaluate(`{
+    const field = document.querySelector(${JSON.stringify(selector)});
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event(${JSON.stringify(type)}, {bubbles:true}));
   }`);
-  await click('[data-cui-tab="toolboxes"]');
-  await click('[data-cui-add-toolbox="dock"]');
-  await click('[data-cui-tab="nav"]');
-  await evaluate(`document.getElementById('cui-nav-placement').value='floating'; document.getElementById('cui-nav-placement').dispatchEvent(new Event('change',{bubbles:true}))`);
-  await click('#cui-live-edit');
-  assert.equal(await evaluate(`document.getElementById('nos-app').classList.contains('nos-ui-editing') && document.getElementById('nos-app').dataset.cuiMode === 'freeform' && !!document.querySelector('.nos-cui-toolbox[data-toolbox-style="dock"]') && !!document.querySelector('.cui-resize-se') && !!document.querySelector('.cui-close-x')`),true,'Live freeform edit must render resizable blocks, × close buttons, and custom toolbox container');
-  await click('#goal-card .cui-close-x');
-  assert.equal(await evaluate(`document.getElementById('goal-card').dataset.cuiHidden === 'true'`),true,'Clicking × close button on a block must hide it immediately');
-  await click('[data-action="custom_ui_open_studio"]');
-  assert.equal(await evaluate(`document.getElementById('custom-ui-dialog').open &&
-    !!document.querySelector('[data-cui-row="goal"].is-hidden-block') &&
-    document.querySelectorAll('#cui-blocks-list [data-cui-row]').length === 6`),true,
-  'Moving from the canvas to the editor must preserve hidden blocks and new widgets');
-  await click('#cui-live-edit');
-  await click('[data-action="custom_ui_live_save"]');
-  assert.equal(await evaluate(`!document.getElementById('nos-app').classList.contains('nos-ui-editing') && document.getElementById('nos-app').dataset.customUi === 'true' && document.getElementById('nos-app').dataset.cuiNavPlacement === 'floating' && !!document.querySelector('.nos-cui-toolbox .nos-cui-tool-btn')`),true,'Saving freeform layout must persist floating nav, toolbox, and custom geometry');
-  assert.equal(await evaluate(`window.AnkiNOS.getSettings().custom_ui_presets[0].blocks.find(block => block.type === 'memo').x`),132,
-    'Precise placement must survive a round trip through live editing');
+  const addComponent = async value => {
+    await cuiField('#cui-catalog', value);
+    await click('#cui-add');
+  };
+  await click('[data-cui-start="blank"]');
+  assert.equal(await evaluate(`['.rail','.topbar','#greeting-card','#goal-card','#activity-panel','#study-launchpad']
+    .every(selector => !document.querySelector(selector).getClientRects().length)`), true, 'The starter must have an empty canvas and chrome');
+  await click('#cui-save-apply');
+  assert.deepEqual(await evaluate(`window.AnkiNOS.getSettings().custom_ui_presets[0].blocks`), [], 'Saving an empty canvas must not restore built-in blocks');
+  await click('#cui-recovery [data-action="open_custom_ui"]');
+  assert.equal(await evaluate(`document.getElementById('cui-tour').hidden`), true, 'The guide stays dismissed after the first open');
+  await click('#cui-tour-help');
+  await click('#cui-tour-next');
+  assert.equal(await evaluate(`document.getElementById('cui-tour-progress').value`), 2, 'The walkthrough advances once a layout exists');
+  await click('#cui-tour-back');
+  assert.equal(await evaluate(`document.getElementById('cui-tour-progress').value`), 1);
+  await click('#cui-tour-close');
+  await addComponent('part:memo');
+  await cuiField('[data-cui-field="item.title"]', 'Lịch ôn', 'input');
+  await cuiField('[data-cui-field="item.body"]', '<b>Unaffected note</b>', 'input');
+  await addComponent('part:toolbox');
+  await click('[data-cui-row]:first-child button');
+  await cuiField('[data-cui-field="layout.mode"]', 'freeform');
+  await cuiField('[data-cui-field="item.x"]', '132');
+  await cuiField('[data-cui-field="effects.hover"]', 'lift');
+  await cuiField('[data-cui-field="effects.enter"]', 'focus');
+  await cuiField('[data-cui-field="effects.duration"]', '620');
+  await click('#cui-inspector [data-cui-play="effects"]');
+  assert(await evaluate(`document.querySelector('.nos-cui-widget').getAnimations()
+    .some(animation => animation.effect.getKeyframes().some(frame => frame.filter === 'blur(5px)'))`), 'The new entrance can be previewed in place');
+  const memoColor = role => `#cui-inspector [data-cui-color="${role}"]`;
+  await cuiField(memoColor('text'), '#e1f2ff', 'input');
+  assert.equal(await evaluate(`document.querySelector('.nos-cui-widget').hasAttribute('data-cui-color-surface')`), false,
+    'A text color keeps the component background');
+  await cuiField(memoColor('surface'), '#f4f8fc', 'input');
+  await cuiField(memoColor('text'), '#f4f8fc', 'input');
+  assert(await evaluate(`(() => {
+    const style = getComputedStyle(document.querySelector('.nos-cui-widget'));
+    const surface = style.getPropertyValue('--surface').trim();
+    const text = style.getPropertyValue('--text').trim();
+    return surface === '#f4f8fc' && window.NOSTheme.contrast(surface, text) >= 4.5;
+  })()`), 'Colors preview on the real component with readable text');
+  assert.equal(await evaluate(`!!document.querySelector('[data-cui-hover="lift"] .cui-size-grip') &&
+    !document.querySelector('.nos-cui-memo-body b')`), true, 'Freeform must expose a resize handle and preserve plain-text content');
+  await click('[data-cui-zone="topbar"]');
+  await addComponent('part:wordmark');
+  await cuiField('[data-cui-field="item.title"]', 'Minh Quân', 'input');
+  await addComponent('button:daily');
+  await click('[data-cui-edit="up"]');
+  await cuiField('[data-cui-field="topbar.align"]', 'center');
+  assert.equal(await evaluate(`document.querySelector('.topbar-actions [data-cui-button]').style.order`), '0');
+  await click('[data-cui-zone="nav"]');
+  await addComponent('button:library');
+  await cuiField('[data-cui-field="nav.placement"]', 'floating');
+  await click('#cui-save-apply');
+  assert.equal(await evaluate(`!document.getElementById('custom-ui-dialog').open &&
+    document.getElementById('nos-app').dataset.cuiNavPlacement === 'floating' &&
+    document.querySelector('.topbar-actions > [data-cui-button][data-value="daily"]').getClientRects().length === 1 &&
+    document.querySelector('.topbar .wordmark').textContent === 'Minh Quân' &&
+    !!document.querySelector('.nos-cui-toolbox .nos-cui-tool-btn')`), true, 'Home, top bar and navigation edits must apply together');
+  assert.deepEqual(await evaluate(`(() => {
+    const memo = window.AnkiNOS.getSettings().custom_ui_presets[0].blocks.find(block => block.type === 'memo');
+    return [memo.x, memo.effects.hover, memo.effects.enter, memo.effects.duration, memo.effects.colors];
+  })()`), [132, 'lift', 'focus', 620, {surface:'#f4f8fc',text:'#f4f8fc'}]);
+  await click('.topbar-actions > [data-cui-button][data-value="daily"]');
+  assert.equal(await evaluate(`document.getElementById('nos-app').dataset.page`), 'daily');
+  await click('#cui-recovery [data-value="home"]');
+  await click('#cui-recovery [data-action="open_custom_ui"]');
+  await click('#cui-components [data-cui-row]:first-child button');
+  await click('#cui-inspector [data-cui-reset-colors]');
+  assert.equal(await evaluate(`document.querySelector('.nos-cui-widget').hasAttribute('data-cui-colors')`), false);
+  await click('[data-cui-zone="topbar"]');
+  await click('[data-cui-row="wordmark"] button');
+  await click('[data-cui-edit="remove"]');
+  assert.equal(await evaluate(`document.querySelector('.topbar .wordmark').getClientRects().length`), 0);
+  await click('#cui-cancel');
+  assert.equal(await evaluate(`document.querySelector('.nos-cui-widget').style.getPropertyValue('--surface')`), '#f4f8fc', 'Cancel also restores saved colors');
+  assert.equal(await evaluate(`document.querySelector('.topbar .wordmark').textContent`), 'Minh Quân', 'Cancel restores the saved draft');
   for (const width of [800, 320]) {
     await cdp('Emulation.setDeviceMetricsOverride',{width,height:700,deviceScaleFactor:1,mobile:false});
     await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
     assert.equal(await evaluate(`(() => {
       const app = document.getElementById('nos-app');
       return app.dataset.cuiCanvas === 'compact' &&
-        getComputedStyle(document.getElementById('activity-panel')).position !== 'absolute' &&
+        getComputedStyle(document.querySelector('.nos-cui-widget')).position !== 'absolute' &&
         document.documentElement.scrollWidth <= innerWidth &&
         app.scrollWidth <= innerWidth;
     })()`),true,`Freeform blocks must remain accessible on a ${width}px window`);
   }
+  await updateLayoutSettings({ui_scale:120});
+  await click('#cui-recovery [data-action="open_custom_ui"]');
+  await evaluate(`document.getElementById('cui-move').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))`);
+  await evaluate(`new Promise(requestAnimationFrame)`);
+  assert(await evaluate(`(() => {
+    const panel = document.getElementById('custom-ui-dialog');
+    const box = panel.getBoundingClientRect();
+    return panel.classList.contains('is-floating') && box.left >= 0 && box.top >= 0 &&
+      box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1;
+  })()`), 'The floating editor fits at 320px and 120% UI scale');
+  await click('#cui-reset-position');
+  await click('#cui-cancel');
   await cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1080,deviceScaleFactor:1,mobile:false});
+  await updateLayoutSettings({ui_scale:100});
   await evaluate(`window.NOSCustomUI.deactivate()`);
-  assert.equal(await evaluate(`!document.getElementById('nos-app').dataset.customUi && !document.getElementById('nos-app').dataset.cuiNavPlacement && !document.querySelector('.nos-cui-widget, .nos-cui-toolbox')`),true,'Deactivating Custom UI must cleanly restore built-in layout');
+  assert.equal(await evaluate(`!document.getElementById('nos-app').hasAttribute('data-custom-ui') &&
+    !document.getElementById('nos-app').dataset.cuiNavPlacement && !document.querySelector('.nos-cui-widget, .nos-cui-toolbox') &&
+    document.querySelector('.greeting > #greeting-card').getClientRects().length > 0`), true, 'Deactivating must cleanly restore the built-in layout');
   // Test first-run fullscreen frosted-glass Welcome Overlay show, screenshot & dismiss, plus short laptop viewports.
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);
   assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && getComputedStyle(document.getElementById('welcome-overlay')).position === 'fixed'`),true,'Welcome overlay must cover the viewport when not dismissed');
@@ -899,7 +1060,9 @@ try {
   assert.equal(await evaluate(`window.qFade`),0,'No native card fade delay');
   assert.equal(await evaluate(`getComputedStyle(document.getElementById('nos-review-card')).opacity`),'1','Answer must never be hidden by a NOS transition');
   assert.equal(await evaluate(`document.getElementById('nos-review-shell').hasAttribute('data-side-transition')`),false);
-  assert.equal(await evaluate(`document.getElementById('nos-review-card').getAnimations().length`),0,'No full-card compositing animation on a flip');
+  assert.equal(await evaluate(`document.getElementById('nos-review-card').getAnimations().some(a => a.id === 'nos-review-flip')`),
+    true, 'Revealing the answer animates the NOS wrapper');
+  assert.equal(await evaluate(`document.getElementById('qa').getAnimations().length`),0, 'Card templates stay isolated from reviewer motion');
   assert.equal(await evaluate(`(async()=>{
     const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const nested=document.createElement('div');document.getElementById('qa').append(nested);await frame();
@@ -908,7 +1071,16 @@ try {
     for(let i=0;i<1000;i++)nested.append(document.createElement('span'));
     await frame();window.getComputedStyle=original;nested.remove();return reads;
   })()`),0,'Nested template mutations must not schedule NOS computed-style reads');
+  await evaluate(`Promise.all(document.getElementById('nos-review-card').getAnimations().map(a => a.finished))`);
   await shot('review-answer.png');
+  await evaluate(`window.NOSReviewPreview.grade()`);
+  assert.equal(await evaluate(`document.getElementById('nos-review-card').getAnimations().some(a => a.id === 'nos-review-slide')`),
+    true, 'Moving to the next card uses the softer slide');
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await evaluate(`new Promise(requestAnimationFrame)`);
+  await evaluate(`window.NOSReviewPreview.answer()`);
+  assert.equal(await evaluate(`document.getElementById('nos-review-card').getAnimations().length`),0, 'Reduced motion disables card movement');
+  await cdp('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
   await shot('review-mobile.png');
   assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),true,'Review overflows on mobile');

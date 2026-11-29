@@ -129,10 +129,10 @@
     }
     // Never send the image gallery (or large resource lists) back over pycmd.
     const keys = ['goal','custom_greeting','layout','sidebar_side','theme','color_theme','accent','custom_accent',
-      'text_color','custom_text_color','theme_overrides','rating_colors','rating_color_again','rating_color_hard','rating_color_good','rating_color_easy','reviewer_card_opacity',
+      'text_color','custom_text_color','theme_overrides','rating_colors','rating_color_again','rating_color_hard','rating_color_good','rating_color_easy','reviewer_card_opacity','reviewer_motion',
       'font_family','blur','glass_blur','glass_opacity','surface_style','motion_preset','motion_duration','animations','lite_mode','ui_scale','language',
       'stat_retention','stat_pace','stat_time','stat_studied','heatmap_day','heatmap_palette',
-      'activity_collapsed','launchpad_collapsed','library_collapsed','sidebar_collapsed','welcome_dismissed','whats_new_seen_version','update_notice_muted','custom_ui_presets','custom_ui_active','view','pomodoro',
+      'activity_collapsed','launchpad_collapsed','library_collapsed','sidebar_collapsed','welcome_dismissed','whats_new_seen_version','update_notice_muted','custom_ui_presets','custom_ui_active','custom_ui_tour_seen','view','pomodoro',
       // Image assignments belong exclusively to Studio and save immediately.
     ];
     const values = Object.fromEntries(keys.filter(key => Object.hasOwn(patch,key))
@@ -158,12 +158,12 @@
     }
   }
 
-  function togglePopup(id, toggle) {
+  function togglePopup(id, toggle, anchor) {
     const show = $(id).hidden;
     closePopups();
     setPopup(id, toggle, show);
     if (show) {
-      if (id === 'layout-menu') window.NOSLayout?.focusMenu();
+      if (id === 'layout-menu') window.NOSLayout?.focusMenu(anchor);
       else $(id).querySelector('button')?.focus();
     }
   }
@@ -442,8 +442,9 @@
     $('set-motion-preset').value = Object.hasOwn(pageMotions, s.motion_preset) ? s.motion_preset : s.motion_preset === 'none' ? 'none' : 'fade';
     $('set-motion-duration').value = String(motionDuration(s));
     $('motion-duration-val').textContent = `${motionDuration(s)} ms`;
-    const motionDisabled = s.animations === false || !!s.lite_mode;
+    const motionDisabled = pageMotionDisabled(s);
     $('set-motion-preset').disabled = motionDisabled;
+    $('set-reviewer-motion').value = ['none', 'slide'].includes(s.reviewer_motion) ? s.reviewer_motion : 'flip';
     $('motion-preview').disabled = $('set-motion-duration').disabled =
       motionDisabled || s.motion_preset === 'none';
     window.NOSLayout?.sync(s);
@@ -605,13 +606,13 @@
   function resetSettings() {
     if (confirm(window.NOSI18n.t('Khôi phục toàn bộ cài đặt AnkiNOS về mặc định ban đầu?'))) {
       const defaults = {
-        goal: 200, custom_greeting: '', update_notice_muted: false, custom_ui_active: '', layout: defaultLayout, sidebar_side: 'left', theme: 'dusk', color_theme: 'nos', accent: 'blue', custom_accent:'#83b8ff',
+        goal: 200, custom_greeting: '', update_notice_muted: false, custom_ui_active: '', custom_ui_tour_seen: false, layout: defaultLayout, sidebar_side: 'left', theme: 'dusk', color_theme: 'nos', accent: 'blue', custom_accent:'#83b8ff',
         text_color: 'auto', custom_text_color: '#f3f6ff',
         rating_colors: 'auto', rating_color_again: '#f26d85', rating_color_hard: '#f0b85b', rating_color_good: '#6ea8fe', rating_color_easy: '#4fd19b',
         reviewer_card_opacity: 100, theme_overrides: {},
         font_family: 'system',
         blur: true, glass_blur: 16, glass_opacity: 74, animations: true, ui_scale: 100,
-        surface_style: 'frosted', motion_preset: 'fade', motion_duration: 220,
+        surface_style: 'frosted', motion_preset: 'fade', motion_duration: 380, reviewer_motion: 'flip',
         stat_retention: true, stat_pace: true, stat_time: true, stat_studied: true,
         heatmap_day: 'monday', heatmap_palette: 'default', lite_mode: false
       };
@@ -661,7 +662,7 @@
     const sidebarSide = s.sidebar_side === 'right' ? 'right' : 'left';
     const signature = JSON.stringify([
       layout,sidebarSide,s.theme,s.color_theme,s.accent,s.custom_accent,
-      s.text_color,s.custom_text_color,s.theme_overrides,s.rating_colors,s.rating_color_again,s.rating_color_hard,s.rating_color_good,s.rating_color_easy,s.reviewer_card_opacity,
+      s.text_color,s.custom_text_color,s.theme_overrides,s.rating_colors,s.rating_color_again,s.rating_color_hard,s.rating_color_good,s.rating_color_easy,s.reviewer_card_opacity,s.reviewer_motion,
       s.font_family,s.blur,s.glass_blur,s.glass_opacity,s.surface_style,s.motion_preset,s.motion_duration,s.animations,s.lite_mode,s.ui_scale,s.language,s.language_pref,
       s.stat_retention,s.stat_pace,s.stat_time,s.stat_studied,s.custom_greeting,
       s.heatmap_palette,s.activity_collapsed,s.launchpad_collapsed,s.sidebar_collapsed,s.welcome_dismissed,s.whats_new_seen_version,s.update_notice_muted,s.addon_version,s.custom_ui_active,s.custom_ui_presets,s.view,
@@ -725,12 +726,13 @@
     app.classList.toggle('lite-mode', !!s.lite_mode);
     app.classList.toggle('no-blur', s.blur === false);
     app.classList.toggle('reduce-motion', s.animations === false);
-    app.dataset.animations = s.animations === false ? 'off' : 'on';
+    app.dataset.animations = s.animations === true ? 'on' : s.animations === false ? 'off' : 'auto';
     const zoom = (s.ui_scale && s.ui_scale !== 100) ? (s.ui_scale / 100) : 1;
     app.style.zoom = zoom !== 1 ? String(zoom) : '';
     app.style.setProperty('--nos-zoom', String(zoom));
     positionLibrary();
     window.NOSLayout?.changed();
+    window.NOSPomodoro?.themeChanged();
 
     if ($('welcome-overlay')) $('welcome-overlay').hidden = s.welcome_dismissed !== false;
     const ver = s.addon_version || '';
@@ -815,7 +817,13 @@
     $('profile-goal-text').textContent = waiting ? '—' : `${n(stats.reviews)} / ${n(goal)}`;
     $('profile-goal-fill').style.width = `${Math.min(100, percent)}%`;
     const retention = stats.retention == null ? '—' : `${n(stats.retention)}%`;
-    $('stat-retention').textContent = $('profile-retention').textContent = retention;
+    $('profile-retention').textContent = retention;
+    $('streak-copy').textContent = waiting ? '—' : `${n(stats.streak)} ngày liên tiếp`;
+    $('profile-streak').textContent = waiting ? '—' : `${n(stats.streak)} ngày`;
+    $('profile-total').textContent = data.total_cards == null ? '—' : `${n(data.total_cards)} thẻ`;
+    window.NOSCustomUI?.sync(state.settings, state.snapshot);
+    if (state.page === 'stats') return;
+    $('stat-retention').textContent = retention;
     const todayReviews = Number(stats.reviews) || 0;
     const todayCorrect = typeof stats.correct === 'number'
       ? stats.correct
@@ -836,10 +844,6 @@
     $('stat-time').innerHTML = waiting ? '—' : duration(stats.milliseconds);
     $('stat-studied').innerHTML = waiting ? '—' : `${n(stats.reviews)} <small>lượt</small>`;
     $('studied-detail').textContent = data.total_cards == null ? loading : `${n(data.total_cards)} thẻ trong bộ sưu tập`;
-    $('streak-copy').textContent = waiting ? '—' : `${n(stats.streak)} ngày liên tiếp`;
-    $('profile-streak').textContent = waiting ? '—' : `${n(stats.streak)} ngày`;
-    $('profile-total').textContent = data.total_cards == null ? '—' : `${n(data.total_cards)} thẻ`;
-    window.NOSCustomUI?.sync(state.settings, state.snapshot);
     if (waiting) return;
     const recent = Array.from({length:14}, (_, i) => {
       const date = iso(addDays(parseDate(data.today), i - 13));
@@ -1107,7 +1111,10 @@
       if (state.color) match = match && deckColor(node) === state.color;
       if (!match && !children.length) return null;
       return {...node, visibleChildren: children, forceExpanded: !!query || state.filter === 'favorites' || !!state.color};
-    }).filter(Boolean).sort((a,b) => (state.sort === 'due' ? due(b)-due(a) : state.sort === 'total' ? b.total-a.total : 0) || deckOrder.compare(a.name,b.name));
+    }).filter(Boolean).sort((a,b) => {
+      const cardCount = d => d.filtered ? (d.gathered ?? 0) : (d.total ?? 0);
+      return (state.sort === 'due' ? due(b)-due(a) : state.sort === 'total' ? cardCount(b)-cardCount(a) : 0) || deckOrder.compare(a.name,b.name);
+    });
   }
 
   function deckHTML(deck) {
@@ -1212,13 +1219,26 @@
     ],
   };
   const motionDuration = s => Number.isInteger(s.motion_duration) && s.motion_duration >= 120 && s.motion_duration <= 480
-    ? s.motion_duration : 220;
+    ? s.motion_duration : 380;
+  const motionEasings = {soft: 'cubic-bezier(.24,.65,.35,1)', even: 'linear', spring: 'cubic-bezier(.22,.88,.35,1.14)'};
   let pageAnimation, previewAnimation;
+  function pageMotionDisabled(s) {
+    return s.animations === false || !!s.lite_mode || (s.animations !== true && reducedPageMotion.matches);
+  }
+
+  function animateMotion(node, preset, duration, easing) {
+    if (preset === 'none') return;
+    const frames = Array.isArray(preset) ? preset : Object.hasOwn(pageMotions, preset) ? pageMotions[preset] : pageMotions.fade;
+    return node?.animate(frames, {duration, easing});
+  }
+
+  function playMotion(node, preset, duration, easing = 'soft', s = state.settings) {
+    if (reducedPageMotion.matches || pageMotionDisabled(s)) return;
+    return animateMotion(node, preset, duration, Object.hasOwn(motionEasings, easing) ? motionEasings[easing] : motionEasings.soft);
+  }
   function animatePageEnter(node, s = state.settings) {
-    if (s.animations === false || s.lite_mode || s.motion_preset === 'none') return;
-    if (s.animations == null && reducedPageMotion.matches) return;
-    const frames = Object.hasOwn(pageMotions, s.motion_preset) ? pageMotions[s.motion_preset] : pageMotions.fade;
-    return node?.animate(frames, {duration: motionDuration(s), easing: 'cubic-bezier(.22,1,.36,1)'});
+    if (pageMotionDisabled(s)) return;
+    return animateMotion(node, s.motion_preset, motionDuration(s), 'cubic-bezier(.22,1,.36,1)');
   }
   reducedPageMotion.addEventListener('change', () => {
     pageAnimation?.cancel();
@@ -1254,6 +1274,7 @@
       if (button.dataset.value === page) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
     });
+    window.NOSCustomUI?.pageChanged(page);
   }
 
   function openCommands() {
@@ -1344,7 +1365,7 @@
     if(event==='snapshot'){
       window.NOSStudy?.sync(payload);
       if (state.page === 'daily') window.NOSDaily?.sync();
-      window.NOSStats?.syncRevision(payload.support_revision, payload.today);
+      window.NOSStats?.syncRevision(payload.support_revision, payload.today, payload.selected_deck);
     }
     if (event === 'settings' || event === 'snapshot') {
       window.NOSStudio?.sync();
@@ -1377,6 +1398,7 @@
     receive,
     saveUI,
     toast,
+    playMotion,
     getSettings: () => state.settings,
     getSnapshot: () => state.snapshot,
     dailyCommand: payload => command('daily', payload),
@@ -1477,25 +1499,17 @@
       closePopups();
       if (settingsEditor) closeSettings(false);
       if (state.page !== 'home') changePage('home');
-      return window.NOSCustomUI?.open();
+      return window.NOSCustomUI?.open(button);
     }
-    if (action === 'close_custom_ui') return window.NOSCustomUI?.close();
-    if (action === 'custom_ui_live_start') {
-      closePopups();
-      if (settingsEditor) closeSettings(false);
-      if (state.page !== 'home') changePage('home');
-      return window.NOSCustomUI?.startLiveEdit(false);
-    }
-    if (action === 'custom_ui_open_studio') return window.NOSCustomUI?.openFromLive();
-    if (action === 'custom_ui_live_cancel') return window.NOSCustomUI?.finishLiveEdit(false);
-    if (action === 'custom_ui_live_save') return window.NOSCustomUI?.finishLiveEdit(true);
+    if (action === 'custom_notebook') return $('study-notebook').click();
+    if (action === 'custom_commands') return openCommands();
     if (action === 'guide') return openGuide(button.dataset.guideTab || 'start');
     if (action === 'close_guide') return closeGuide();
-    if (action === 'layout_menu') return togglePopup('layout-menu', 'layout-toggle');
+    if (action === 'layout_menu') return togglePopup('layout-menu', 'layout-toggle', button);
     if (action === 'set_layout') {
       if (button.dataset.layoutCard) return saveUI({layout: button.dataset.layoutCard, custom_ui_active: ''});
       closePopups(true);
-      return window.NOSLayout?.choose(button.dataset.layoutId, saveLayout);
+      return window.NOSLayout?.choose(button.dataset.layoutId, saveLayout, !!state.settings.custom_ui_active);
     }
     if (action === 'close_settings') return closeSettings();
     if (action === 'toggle_settings_dock') return setSettingsDocked(!settingsEditor?.classList.contains('is-docked'));
@@ -1605,8 +1619,10 @@
   });
 
   document.addEventListener('click', event => {
+    const action = event.target.closest('[data-action]')?.dataset.action;
     for (const [id,toggle] of popups) {
-      if (id === 'launcher' && event.target.closest('[data-action="launcher"]')) continue;
+      if (id === 'launcher' && action === 'launcher' || id === 'layout-menu' && action === 'layout_menu' ||
+          id === 'profile-panel' && action === 'profile') continue;
       if (!$(id).contains(event.target) && !$(toggle).contains(event.target)) setPopup(id,toggle,false);
     }
   });
@@ -1643,7 +1659,6 @@
       if($('about-dialog')?.open){event.preventDefault();closeAbout();}
       if($('changelog-dialog')?.open){event.preventDefault();closeChangelog();}
       if($('custom-ui-dialog')?.open){event.preventDefault();window.NOSCustomUI?.close();}
-      if(window.NOSCustomUI?.isLiveEditing?.()){event.preventDefault();window.NOSCustomUI.finishLiveEdit(false);}
       if($('guide-dialog')?.open){event.preventDefault();closeGuide();}
       if(settingsEditor){event.preventDefault();closeSettings();}
       if($('library-dialog').open){event.preventDefault();if(!nestedMenu)closeLibrary();}
@@ -1758,6 +1773,7 @@
     saveUI({glass_opacity: val});
   });
   $('set-surface-style').addEventListener('change', e => saveUI({surface_style: e.target.value}));
+  $('set-reviewer-motion').addEventListener('change', e => saveUI({reviewer_motion: e.target.value}));
   $('set-motion-preset').addEventListener('change', e => {
     saveUI({motion_preset: e.target.value});
     previewAnimation?.cancel();
@@ -1869,7 +1885,7 @@
       trends:{retention:trend(92.5,Math.min(89.9, yRet),'hôm qua'),pace:trend(tPace,Math.max(tPace + 0.8, yPace),'cùng giờ hôm qua'),milliseconds:trend(2232000,yesterday.milliseconds,'cùng giờ hôm qua'),reviews:trend(186,yesterday.reviews,'cùng giờ hôm qua')},
       stats:{retention:92.5,true_retention:92.4,correct:172,tested:170,pace:tPace,milliseconds:2232000,reviews:186,streak:27},
       decks:[deck('101','Tiếng Anh — Từ vựng',4872,'blue',[deck('111','Từ vựng theo chủ đề',1520,'blue'),deck('112','Collocations & Phrasal Verbs',2180,'purple'),deck('113','Idioms',1172,'purple')]),deck('102','Tiếng Nhật — N5',1986,'pink'),deck('103','Y học cơ sở',1204,'green'),deck('104','Lịch sử Việt Nam',642,'amber')],
-      settings:{goal:200,custom_greeting:'',addon_version:'1.0.1-beta.2',whats_new_seen_version:'1.0.1-beta.2',update_notice_muted:false,custom_ui_presets:[],custom_ui_active:'',theme_overrides:{},layout:state.settings.layout || defaultLayout,theme:'dusk',language:new URLSearchParams(location.search).get('lang')||'vi',language_pref:new URLSearchParams(location.search).get('lang')||'vi',welcome_dismissed:true,view:'list',last_study_deck:'101',study_budget:30,favorites:['101'],colors:{'101':'blue','102':'pink','103':'green','104':'amber','111':'blue','112':'purple','113':'purple'},resources:[{id:'r1',name:'500 Idioms thông dụng',kind:'pdf',detail:'12,4 MB',path:'Tài nguyên minh họa'},{id:'r2',name:'Từ vựng TOEIC',kind:'link',detail:'quizlet.com',path:'Liên kết minh họa'},{id:'r3',name:'Ngữ pháp tiếng Anh',kind:'epub',detail:'5,1 MB',path:'Tài nguyên minh họa'}]}};
+      settings:{goal:200,custom_greeting:'',addon_version:'1.0.1-beta.2',whats_new_seen_version:'1.0.1-beta.2',update_notice_muted:false,animations:state.settings.animations ?? true,custom_ui_presets:state.settings.custom_ui_presets || [],custom_ui_active:state.settings.custom_ui_active || '',custom_ui_tour_seen:state.settings.custom_ui_tour_seen === true,theme_overrides:{},layout:state.settings.layout || defaultLayout,theme:'dusk',language:new URLSearchParams(location.search).get('lang')||'vi',language_pref:new URLSearchParams(location.search).get('lang')||'vi',welcome_dismissed:true,view:'list',last_study_deck:'101',study_budget:30,favorites:['101'],colors:{'101':'blue','102':'pink','103':'green','104':'amber','111':'blue','112':'purple','113':'purple'},resources:[{id:'r1',name:'500 Idioms thông dụng',kind:'pdf',detail:'12,4 MB',path:'Tài nguyên minh họa'},{id:'r2',name:'Từ vựng TOEIC',kind:'link',detail:'quizlet.com',path:'Liên kết minh họa'},{id:'r3',name:'Ngữ pháp tiếng Anh',kind:'epub',detail:'5,1 MB',path:'Tài nguyên minh họa'}]}};
   }
   // Paint immediately from inline bootstrap when hosted in Anki so startup
   // feels instantaneous, then pull the prefetched full revlog snapshot if partial.

@@ -453,10 +453,13 @@
 }
 #nos-app .daily-focus-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
-#nos-app .daily-focus-row button { flex: 1; }
+#nos-app .daily-focus-row button { flex: 1 1 120px; min-width: 0; }
 #nos-app .daily-focus-row select {
   padding: 9px 10px;
   border-radius: 11px;
@@ -464,6 +467,8 @@
   background: var(--inner);
   color: var(--text);
   font-size: 12.5px;
+  min-width: 0;
+  max-width: 100%;
 }
 #nos-app .daily-subtabs {
   display: flex;

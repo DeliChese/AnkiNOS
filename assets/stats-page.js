@@ -30,7 +30,7 @@
   const native = app.dataset.native === 'true';
   const cache = new Map();
   let loading = false;
-  let collectionRevision, collectionDay;
+  let collectionRevision, collectionDay, collectionSelectedDeck;
   let metricData = null;
   let activePayload = null;
   let reportedKey = '';
@@ -80,6 +80,13 @@
   const minutes = millis => {
     const m = num(millis) / 60000;
     return m < 1 ? fmt(m * 60) + ' giây' : fmt(m) + ' phút';
+  };
+  const durationHtml = millis => {
+    const ms = num(millis);
+    const totalMins = Math.floor(ms / 60000);
+    if (totalMins >= 60) return `${Math.floor(totalMins / 60)}<small>h</small> ${totalMins % 60}<small>m</small>`;
+    if (totalMins) return `${totalMins} <small>phút</small>`;
+    return `${Math.floor(ms / 1000)} <small>giây</small>`;
   };
   const percent = (passed, failed, decimals = 1) => {
     const total = num(passed) + num(failed);
@@ -205,16 +212,20 @@
     if (opts.cumulative) {
       let acc = 0;
       cumValues = rows.map(r => (acc += num(r.value)));
-      const cumMax = niceMax(Math.max(1, acc));
+      const usePct = !!opts.cumPercent && num(opts.cumTotal) > 0;
+      const cumMax = usePct ? 100 : niceMax(Math.max(1, acc));
+      const cumScale = usePct ? num(opts.cumTotal) : cumMax;
       for (let j = 0; j <= steps; j++) {
         const y = T + (h * j) / steps;
         const v = (cumMax * (steps - j)) / steps;
-        svg += `<text class="stats-axis-txt stats-axis-right" text-anchor="start" x="${W - R + 6}" y="${(y + 3).toFixed(1)}">${esc(opts.cumTick ? opts.cumTick(v) : fmtWhole(v))}</text>`;
+        const label = usePct ? `${Math.round(v)}%` : (opts.cumTick ? opts.cumTick(v) : fmtWhole(v));
+        svg += `<text class="stats-axis-txt stats-axis-right" text-anchor="start" x="${W - R + 6}" y="${(y + 3).toFixed(1)}">${esc(label)}</text>`;
       }
       let linePts = '';
       rows.forEach((r, i) => {
         const x = L + (i + 0.5) * bw;
-        const y = T + h - (cumValues[i] / cumMax) * h;
+        const frac = Math.min(1, cumValues[i] / Math.max(1, cumScale));
+        const y = T + h - frac * h;
         linePts += (i ? ' L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
       });
       const firstX = (L + 0.5 * bw).toFixed(1);
@@ -343,17 +354,20 @@
 
     const gapRatio = rows.length > 35 ? 0.14 : 0.2;
     rows.forEach((r, i) => {
+      const totalV = rowSums[i];
+      if (!totalV) return;
+      const totalH = Math.max(1.8, (totalV / max) * h);
       let bottom = T + h;
       const x = L + i * bw + bw * (gapRatio / 2);
       const barW = Math.max(1.8, bw * (1 - gapRatio));
       for (const k of kinds) {
         const v = getField(r.values, k.key);
         if (!v) continue;
-        const height = Math.max(1.8, (v / max) * h);
+        const height = Math.max(0.6, (v / totalV) * totalH);
         bottom -= height;
         const y = Math.max(T, bottom);
         const valText = opts.tooltip ? opts.tooltip(v) : fmt(v);
-        const totalText = opts.tooltip ? opts.tooltip(rowSums[i]) : fmt(rowSums[i]);
+        const totalText = opts.tooltip ? opts.tooltip(totalV) : fmt(totalV);
         const tip = `${r.label ?? r.x} · ${k.name}: ${valText} (Tổng: ${totalText})`;
         svg += `<rect class="stats-stack-bar" x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${barW.toFixed(2)}" height="${height.toFixed(2)}" rx="1" style="fill:${k.color}" data-tip="${esc(tip)}"><title>${esc(tip)}</title></rect>`;
       }
@@ -460,18 +474,22 @@
 
     const state = cardState.future;
     const rangeDays = state.range === '1m' ? 30 : state.range === '3m' ? 90 : state.range === '1y' ? 365 : Math.max(30, ...futureDays, 30);
-    const startDay = state.backlog && backlogDays.length
-      ? Math.min(-1, ...backlogDays)
-      : 0;
+    const backlogTotal = entries.filter(([k]) => k < 0).reduce((acc, [, v]) => acc + v, 0);
+    let startDay = 0;
+    if (state.backlog && backlogDays.length) {
+      const oldest = Math.min(-1, ...backlogDays);
+      startDay = state.range === 'all' ? oldest : Math.max(oldest, -rangeDays);
+    }
     const list = [];
     for (let day = startDay; day <= rangeDays; day++) {
-      const value = lookup.get(day) || 0;
+      let value = lookup.get(day) || 0;
+      if (!state.backlog && day === 0) value += backlogTotal;
       const color = day < 0 ? '#50bd6c' : day === 0 ? '#6ce088' : '#a8e3ab';
       const label = day < 0 ? `${day} ngày (tồn đọng)` : day === 0 ? 'Hôm nay (0)' : `+${day} ngày`;
       list.push({ x: day, label, axisLabel: String(day), value, color });
     }
     const totalDue = sum(list.map(r => r.value));
-    const avgPerDay = list.length > 0 ? Math.round(totalDue / list.length) : 0;
+    const avgPerDay = Math.round(totalDue / (rangeDays + 1));
     const dueTomorrow = lookup.get(1) || 0;
     const dailyLoad = getField(f, 'daily_load');
 
@@ -506,7 +524,7 @@
   }
 
   function calendarSection(g, payload) {
-    const baseStr = payload?.metrics?.today;
+    const baseStr = payload?.today || payload?.metrics?.today;
     const baseDate = baseStr ? new Date(baseStr + 'T12:00:00') : new Date();
     const currentYear = baseDate.getFullYear();
     const countsByDate = new Map();
@@ -535,7 +553,7 @@
       }
     }
 
-    const minYear = Math.min(2006, earliestDataYear);
+    const minYear = Math.max(2006, earliestDataYear);
     const maxYear = currentYear;
     if (!cardState.calendar.year || cardState.calendar.year < minYear || cardState.calendar.year > maxYear) {
       cardState.calendar.year = maxYear;
@@ -560,7 +578,7 @@
       } else {
         currentStreak = 0;
       }
-      const dayOfYear = Math.round((d - jan1) / 86400000);
+      const dayOfYear = Math.round((Date.UTC(year, d.getMonth(), d.getDate()) - Date.UTC(year, 0, 1)) / 86400000);
       const idx = startPad + dayOfYear;
       const col = Math.floor(idx / 7);
       const row = idx % 7;
@@ -648,6 +666,7 @@
 
   function reviewSection(g, period) {
     const state = cardState.reviews;
+    if (period !== 0 && state.range === 'all') state.range = '1y';
     const isTime = !!state.time;
     const typeKeys = REVIEW_TYPES.map(t => t.key);
     const countSource = g.reviews?.count || {};
@@ -769,7 +788,12 @@
         ['buried', 'Đã tạm hoãn', '#7a8499'],
       ] : []),
     ];
-    const items = defs.map(([key, name, color]) => ({ key, name, color, value: getField(data, key) }));
+    const items = defs.map(([key, name, color]) => ({
+      key,
+      name,
+      color,
+      value: key === 'newCards' ? (getField(data, 'newCards') || getField(data, 'new_cards')) : getField(data, key),
+    }));
     const total = sum(items.map(i => i.value));
     const controls = checkToggle('counts', 'separateInactive', 'Tách riêng thẻ đã ngừng/tạm hoãn', separate);
 
@@ -834,23 +858,55 @@
 
     const lookup = new Map(raw.map(r => [r.x, r.value]));
     const minDay = raw[0].x === 0 ? 0 : 1;
+    const maxDay = Math.max(minDay, limit);
+    const span = maxDay - minDay + 1;
     const dense = [];
-    for (let day = minDay; day <= Math.max(minDay, limit); day++) {
-      const ratio = limit > 0 ? (day - minDay) / Math.max(1, limit - minDay) : 0;
-      const fill = `hsl(${Math.round(205 + ratio * 6)}, ${Math.round(62 + ratio * 16)}%, ${Math.round(76 - ratio * 24)}%)`;
-      dense.push({
-        x: day,
-        label: `${fmtWhole(day)} ngày`,
-        axisLabel: String(day),
-        value: lookup.get(day) || 0,
-        color: fill,
-      });
+    if (span <= 2000) {
+      for (let day = minDay; day <= maxDay; day++) {
+        const ratio = maxDay > minDay ? (day - minDay) / (maxDay - minDay) : 0;
+        const fill = `hsl(${Math.round(205 + ratio * 6)}, ${Math.round(62 + ratio * 16)}%, ${Math.round(76 - ratio * 24)}%)`;
+        dense.push({
+          x: day,
+          label: `${fmtWhole(day)} ngày`,
+          axisLabel: String(day),
+          value: lookup.get(day) || 0,
+          color: fill,
+        });
+      }
+    } else {
+      const buckets = 64;
+      const stride = Math.ceil(span / buckets);
+      for (let b = 0; b < buckets; b++) {
+        const start = minDay + b * stride;
+        if (start > maxDay) break;
+        const end = Math.min(maxDay, start + stride - 1);
+        const ratio = b / Math.max(1, buckets - 1);
+        const fill = `hsl(${Math.round(205 + ratio * 6)}, ${Math.round(62 + ratio * 16)}%, ${Math.round(76 - ratio * 24)}%)`;
+        dense.push({
+          x: start,
+          xEnd: end,
+          label: start === end ? `${fmtWhole(start)} ngày` : `${fmtWhole(start)}–${fmtWhole(end)} ngày`,
+          axisLabel: String(start),
+          value: 0,
+          color: fill,
+        });
+      }
+      for (const r of raw) {
+        if (r.x < minDay || r.x > maxDay) continue;
+        const idx = Math.min(dense.length - 1, Math.floor((r.x - minDay) / stride));
+        dense[idx].value += r.value;
+      }
     }
     const plot = barPlot(dense, {
       maxBars: 64,
       cumulative: true,
+      cumPercent: true,
+      cumTotal: stats.total,
       aria: title,
-      tooltip: (r, v, cum) => `${r.label}: ${fmtWhole(v)} thẻ (tích lũy: ${fmtWhole(cum)})`,
+      tooltip: (r, v, cum) => {
+        const pct = stats.total ? fmtPct1.format((cum / stats.total) * 100) + '%' : '0%';
+        return `${r.label}: ${fmtWhole(v)} thẻ (tích lũy: ${fmtWhole(cum)} · ${pct})`;
+      },
     });
     const footer =
       `<span>${esc(medianLabel)}: <strong>${fmtWhole(stats.median)} ngày</strong></span>` +
@@ -957,7 +1013,7 @@
     let footer = '';
     if (hasData) {
       if (avg !== null && Number.isFinite(Number(avg))) {
-        footer += `<span>Khả năng truy xuất trung bình: <strong>${fmtWhole(avg)}%</strong></span>`;
+        footer += `<span>Khả năng truy xuất trung bình: <strong>${fmt(avg)}%</strong></span>`;
       }
       if (Number.isFinite(Number(sumCard)) && Number.isFinite(Number(sumNote))) {
         footer += `<span>Ước tính tổng kiến thức: <strong>${fmtWhole(sumCard)} thẻ / ${fmtWhole(sumNote)} ghi chú</strong></span>`;
@@ -1027,21 +1083,24 @@
   // === SECTION 11: Chia nhỏ Theo giờ ===
   function hoursSection(g, period) {
     const state = cardState.hours;
+    if (period !== 0 && state.range === 'all') state.range = '1y';
     const rangeOptions = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'tất cả']];
 
     const fieldMap = { '1m': 'one_month', '3m': 'three_months', '1y': 'one_year', 'all': 'all_time' };
     const source = g.hours?.[fieldMap[state.range]] || g.hours?.one_year || [];
     const arr = Array.isArray(source) ? source : [];
+    const rollover = Number.isInteger(g.rollover_hour) ? ((g.rollover_hour % 24) + 24) % 24 : 0;
     const maxHour = Math.max(1, ...arr.map(d => getField(d, 'total')));
     const rows = Array.from({ length: 24 }, (_, i) => {
-      const total = getField(arr[i], 'total');
-      const correct = getField(arr[i], 'correct');
+      const hour = (rollover + i) % 24;
+      const total = getField(arr[hour], 'total');
+      const correct = getField(arr[hour], 'correct');
       const intensity = total / maxHour;
       const fill = `hsl(208, ${Math.round(58 + intensity * 22)}%, ${Math.round(80 - intensity * 34)}%)`;
       return {
         x: i,
-        label: `${i}:00 – ${i + 1}:00`,
-        axisLabel: String(i),
+        label: `${hour}:00 – ${(hour + 1) % 24}:00`,
+        axisLabel: String(hour),
         value: total,
         correct,
         color: fill,
@@ -1071,6 +1130,7 @@
   // === SECTION 12: Nút Trả lời ===
   function buttonsSection(g, period) {
     const state = cardState.buttons;
+    if (period !== 0 && state.range === 'all') state.range = '1y';
     const rangeOptions = [['1m', '1 tháng'], ['3m', '3 tháng'], ['1y', '1 năm'], ['all', 'tất cả']];
 
     const fieldMap = { '1m': 'one_month', '3m': 'three_months', '1y': 'one_year', 'all': 'all_time' };
@@ -1116,8 +1176,9 @@
   }
 
   // === SECTION 13: Đã thêm ===
-  function addedSection(g) {
+  function addedSection(g, period) {
     const state = cardState.added;
+    if (period !== 0 && state.range === 'all') state.range = '1y';
     const source = g.added?.added || {};
     const entries = Object.entries(source)
       .map(([k, v]) => [Number(k), num(v)])
@@ -1182,7 +1243,7 @@
       { key: 'retention', build: () => trueRetentionSection(g, period) },
       { key: 'hours', build: () => hoursSection(g, period) },
       { key: 'buttons', build: () => buttonsSection(g, period) },
-      { key: 'added', build: () => addedSection(g) },
+      { key: 'added', build: () => addedSection(g, period) },
     ];
   }
 
@@ -1326,8 +1387,22 @@
         ? `Hôm nay · ${fmt(avgSec)} giây/thẻ · ${fmtWhole(reviews)} lượt`
         : 'Hôm nay chưa ôn thẻ nào';
     }
-    if ($('stat-time')) $('stat-time').textContent = minutes(ms);
+    if ($('stat-time')) $('stat-time').innerHTML = durationHtml(ms);
     if ($('stat-studied')) $('stat-studied').innerHTML = fmtWhole(reviews) + ' <small>lượt</small>';
+    if ($('studied-detail')) {
+      const counts = g.card_counts?.including_inactive || g.card_counts?.excluding_inactive;
+      if (counts) {
+        const scopeCards = (getField(counts, 'newCards') || getField(counts, 'new_cards'))
+          + getField(counts, 'learn') + getField(counts, 'relearn')
+          + getField(counts, 'young') + getField(counts, 'mature')
+          + getField(counts, 'suspended') + getField(counts, 'buried');
+        const query = (payload?.search ?? effectiveSearch()).trim();
+        const isCollection = payload?.scope === 'collection' && !query;
+        $('studied-detail').textContent = isCollection
+          ? `${fmtWhole(scopeCards)} thẻ trong bộ sưu tập`
+          : `${fmtWhole(scopeCards)} thẻ trong phạm vi đang xem`;
+      }
+    }
     drawMetricCharts(g, m, { reviews, ms, correct, retention, pace });
   }
 
@@ -1335,7 +1410,7 @@
     const charts = window.NOSMetricCharts;
     if (!charts) return;
     if (!m?.days && !native) return;
-    const base = m?.today ? new Date(m.today + 'T12:00:00') : new Date();
+    const base = (m?.today || metricData?.today) ? new Date((m?.today || metricData?.today) + 'T12:00:00') : new Date();
     const typeKeys = REVIEW_TYPES.map(k => k.key);
     const dayOf = i => {
       const date = isoDate(shiftDay(base, i - 13));
@@ -1352,7 +1427,7 @@
         date,
         reviews: totals(g.reviews?.count?.[off], typeKeys),
         milliseconds: totals(g.reviews?.time?.[off], typeKeys),
-        correct: 0, tested: 0, passed: 0,
+        correct: null, tested: 0, passed: 0,
       };
     };
     const recent = Array.from({ length: 14 }, (_, i) => dayOf(i));
@@ -1497,12 +1572,16 @@
       $('stats-loading').textContent = 'Cầu nối Anki chưa sẵn sàng. Nhấn Làm mới để thử lại.';
       return;
     }
+    const query = effectiveSearch();
+    const requestDeckId = (scope() === 'deck' && query === 'deck:current')
+      ? undefined
+      : (selectedDeckId || undefined);
     window.pycmd('nos:' + JSON.stringify({
       action: 'graphs',
       scope: scope(),
       days: days(),
-      search: effectiveSearch(),
-      deck_id: selectedDeckId || undefined,
+      search: query,
+      deck_id: requestDeckId,
     }));
   }
 
@@ -1561,11 +1640,26 @@
     }).join('');
   }
 
+  function hydrateDecksFromSnapshot() {
+    const rootDecks = window.AnkiNOS?.getSnapshot?.()?.decks;
+    if (!Array.isArray(rootDecks) || !rootDecks.length) return;
+    const flat = [];
+    const walk = nodes => {
+      for (const node of nodes || []) {
+        flat.push({ id: String(node.id), name: String(node.full_name || node.name) });
+        if (node.children?.length) walk(node.children);
+      }
+    };
+    walk(rootDecks);
+    if (flat.length) availableDecks = flat;
+  }
+
   function openDeckDialog() {
     const dialog = $('stats-deck-dialog');
     if (!dialog) return;
-    if (!availableDecks.length && !native) {
-      availableDecks = preview().decks;
+    if (!availableDecks.length) {
+      if (native) hydrateDecksFromSnapshot();
+      else availableDecks = preview().decks;
     }
     deckDraftId = selectedDeckId || availableDecks[0]?.id || '';
     if ($('stats-deck-filter')) $('stats-deck-filter').value = '';
@@ -1789,19 +1883,35 @@
     if (!$('stats-page').hidden) request(false);
   }
   function staleGraphs(payload) {
+    const payloadDay = payload.today || payload.metrics?.today;
+    const wrongDeck = payload.scope === 'deck' && payload.search === 'deck:current' &&
+      collectionSelectedDeck && payload.deck_id && String(payload.deck_id) !== String(collectionSelectedDeck);
     return payload.revision < collectionRevision ||
-      (payload.metrics?.today && payload.metrics.today < collectionDay);
+      (payloadDay && collectionDay && payloadDay < collectionDay) ||
+      !!wrongDeck;
   }
-  function syncRevision(revision, today) {
-    if (!native || !Number.isInteger(revision) || (collectionRevision === revision && collectionDay === today)) return;
-    collectionRevision = revision;
-    collectionDay = today;
+  function syncRevision(revision, today, selectedDeck) {
+    const deckStr = selectedDeck ? String(selectedDeck) : collectionSelectedDeck;
+    const deckChanged = !!deckStr && deckStr !== collectionSelectedDeck;
+    if (!native || (!Number.isInteger(revision) && !deckChanged)) return;
+    if (collectionRevision === revision && collectionDay === today && !deckChanged) return;
+    if (Number.isInteger(revision)) collectionRevision = revision;
+    if (today) collectionDay = today;
+    if (deckChanged) {
+      collectionSelectedDeck = deckStr;
+      if (effectiveSearch() === 'deck:current') {
+        selectedDeckId = deckStr;
+        const found = availableDecks.find(d => d.id === deckStr);
+        if (found) selectedDeckName = found.name;
+      }
+    }
     let invalidated = false;
     for (const [key, payload] of cache) {
       if (!staleGraphs(payload)) continue;
       cache.delete(key);
       if (key === cacheKey()) invalidated = true;
     }
+    if (deckChanged && effectiveSearch() === 'deck:current') invalidated = true;
     if (!invalidated) return;
     ++renderEpoch;
     renderedKey = '';

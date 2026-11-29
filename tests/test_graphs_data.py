@@ -87,6 +87,77 @@ class NativeGraphsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.collect_native_graphs(self.col, "deck", 365, deck_id=99999999)
 
+    def test_collection_scope_includes_deleted_cards_matching_native_today(self):
+        did = self.col.decks.id("Main")
+        note = self.col.new_note(self.col.models.current())
+        note.fields[0], note.fields[1] = "Q1", "A1"
+        self.col.add_note(note, did)
+        cid = note.card_ids()[0]
+        start = self.col.sched.day_cutoff - 86400
+        # One review on an existing card, plus one review belonging to a deleted card.
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?, ?, 0, 3, 5, 1, 2500, 4000, 1)",
+            int((start + 10) * 1000), cid,
+        )
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?, ?, 0, 3, 25, 21, 2500, 6000, 1)",
+            int((start + 20) * 1000), 9999999999999,
+        )
+        out = mod.collect_native_graphs(self.col, "collection", 365, search="")
+        today = out["today"]
+        self.assertEqual(out["data"]["today"]["answer_count"], 2)
+        self.assertEqual(out["calendar_days"][today], 2)
+        self.assertEqual(out["metrics"]["days"][today]["reviews"], 2)
+        self.assertEqual(out["metrics"]["days"][today]["milliseconds"], 10000)
+
+    def test_explicit_deck_id_with_deck_current_stays_consistent_across_all_outputs(self):
+        did_a = self.col.decks.id("Deck A")
+        did_b = self.col.decks.id("Deck B")
+        n_a = self.col.new_note(self.col.models.current())
+        n_a.fields[0], n_a.fields[1] = "QA", "AA"
+        self.col.add_note(n_a, did_a)
+        n_b = self.col.new_note(self.col.models.current())
+        n_b.fields[0], n_b.fields[1] = "QB", "AB"
+        self.col.add_note(n_b, did_b)
+        start = self.col.sched.day_cutoff - 86400
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?, ?, 0, 3, 5, 1, 2500, 4000, 1)",
+            int((start + 10) * 1000), n_a.card_ids()[0],
+        )
+        # Current deck is Deck A, but caller explicitly requests Deck B while passing search="deck:current".
+        self.col.decks.select(did_a)
+        out = mod.collect_native_graphs(self.col, "deck", 365, search="deck:current", deck_id=did_b)
+        self.assertEqual(out["deck_id"], str(did_b))
+        self.assertEqual(out["deck_name"], "Deck B")
+        # Native today, calendar_days, and metrics must all agree (0 reviews in Deck B).
+        self.assertEqual(out["data"]["today"].get("answer_count", 0), 0)
+        self.assertEqual(out["calendar_days"], {})
+        self.assertEqual(out["metrics"]["days"], {})
+
+    def test_chunked_search_filter_aggregates_cleanly(self):
+        did = self.col.decks.id("Chunked")
+        start = self.col.sched.day_cutoff - 86400
+        for i in range(5):
+            note = self.col.new_note(self.col.models.current())
+            note.fields[0], note.fields[1] = f"Q{i}", f"A{i}"
+            note.add_tag("batch")
+            self.col.add_note(note, did)
+            self.col.db.execute(
+                "INSERT INTO revlog VALUES (?, ?, 0, 3, 5, 1, 2500, 2000, 1)",
+                int((start + 10 + i) * 1000), note.card_ids()[0],
+            )
+        original_chunk = mod._CARD_ID_CHUNK
+        mod._CARD_ID_CHUNK = 2
+        try:
+            out = mod.collect_native_graphs(self.col, "collection", 365, search="tag:batch")
+        finally:
+            mod._CARD_ID_CHUNK = original_chunk
+        today = out["today"]
+        self.assertEqual(out["data"]["today"]["answer_count"], 5)
+        self.assertEqual(out["calendar_days"][today], 5)
+        self.assertEqual(out["metrics"]["days"][today]["reviews"], 5)
+        self.assertEqual(out["metrics"]["days"][today]["milliseconds"], 10000)
+
 
 if __name__ == "__main__":
     unittest.main()

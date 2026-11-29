@@ -14,10 +14,12 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(theme.clean_theme_settings({"theme": mode, "accent": "blue"}), {"theme": mode, "accent": "blue"})
 
     def test_material_and_motion_values_are_validated(self):
-        valid = {"surface_style": "liquid", "motion_preset": "spring", "motion_duration": 320}
+        valid = {"surface_style": "liquid", "motion_preset": "spring", "motion_duration": 320, "reviewer_motion": "slide"}
         self.assertEqual(theme.clean_theme_settings(valid), valid)
-        invalid = {"surface_style": [], "motion_preset": "invalid", "motion_duration": True}
+        invalid = {"surface_style": [], "motion_preset": "invalid", "motion_duration": True, "reviewer_motion": ["flip"]}
         self.assertEqual(theme.clean_theme_settings(invalid), {})
+        for motion in ("flip", "none"):
+            self.assertEqual(theme.clean_theme_settings({"reviewer_motion": motion}), {"reviewer_motion": motion})
 
     def test_custom_and_automatic_colors_survive_validation(self):
         self.assertEqual(theme.clean_theme_settings({"theme": "system", "color_theme": "rosepine", "accent": "custom", "custom_accent": "#Ab12CD"}),
@@ -127,6 +129,12 @@ class ThemeTests(unittest.TestCase):
         for bad_mode in ("manual", "", None, 1, True):
             self.assertEqual(theme.clean_theme_settings({"text_color": bad_mode, "rating_colors": bad_mode}), {})
 
+    def test_designer_tour_requires_a_profile_boolean(self):
+        for value in (False, True):
+            self.assertEqual(theme.clean_theme_settings({"custom_ui_tour_seen": value}), {"custom_ui_tour_seen": value})
+        for value in (None, 0, 1, "true", []):
+            self.assertEqual(theme.clean_theme_settings({"custom_ui_tour_seen": value}), {})
+
     def test_custom_ui_presets_are_validated_and_sanitized(self):
         cleaned = theme.clean_theme_settings({
             "custom_ui_active": "preset_1",
@@ -191,6 +199,81 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(preset["blocks"][1]["style"], "pill")
         self.assertEqual(preset["blocks"][1]["tools"], ["sync", "add_cards"])
         self.assertEqual(theme.clean_theme_settings({"custom_ui_active": "../bad"}), {})
+
+    def test_composed_layout_preserves_empty_regions_and_sanitizes_custom_controls(self):
+        presets = [
+            {
+                "id": "blank", "home_composed": True, "show_topbar": False, "blocks": [],
+                "topbar": {"align": "start", "items": []}, "nav": {"placement": "hidden", "show_brand": False},
+            },
+            {
+                "id": "composed", "base": "edges", "home_composed": True, "background_fx": "spotlight",
+                "blocks": [
+                    {"id": "study_button", "type": "button", "icon": "target", "tool": "study",
+                     "effects": {"enter": "focus", "hover": "tilt", "colors": {
+                         "surface": "#EAF4FF", "text": "#112233", "accent": "blue", "unknown": "#ffffff",
+                     }}},
+                    {"id": "empty_group", "type": "toolbox", "tools": []},
+                ],
+                "topbar": {
+                    "align": "center",
+                    "effects": {"surface": "solid", "hover": "invalid", "duration": 50},
+                    "items": [
+                        {"id": "wordmark", "title": "  Góc học\nrộng  "},
+                        {"id": "quick", "type": "button", "tool": "commands", "icon": "bolt",
+                         "effects": {"hover": "lift", "enter": "rise", "easing": "even", "duration": 1200, "unknown": "ignored"}},
+                        {"id": "quick", "type": "button", "tool": "guide"},
+                        {"id": "invalid", "type": "button", "tool": ["library"], "icon": "not_an_icon"},
+                        {"id": "../bad", "type": "button", "tool": "library"},
+                    ],
+                },
+                "nav": {
+                    "placement": "left", "show_brand": False, "effects": {"surface": "clear"},
+                    "order": ["nav_button", "home", "invalid", "home"], "hidden": ["daily", "invalid"],
+                    "item_effects": {
+                        "home": {"hover": "press", "colors": {"accent": "#AB12CD", "text": ["#121212"]}},
+                        "invalid": {"hover": "glow"},
+                    },
+                    "buttons": [
+                        {"id": "nav_button", "type": "button", "tool": "sync", "effects": {"hover": "glow", "duration": True}},
+                        {"id": "home", "type": "button", "tool": "stats"},
+                    ],
+                },
+            },
+        ]
+        blank, composed = theme.clean_custom_ui_presets(presets)
+        self.assertTrue(blank["home_composed"])
+        self.assertEqual(blank["blocks"], [])
+        self.assertEqual(blank["topbar"], {"align": "start", "items": []})
+        self.assertEqual(blank["nav"]["placement"], "hidden")
+        self.assertFalse(blank["nav"]["show_brand"])
+        self.assertEqual(composed["background_fx"], "spotlight")
+        self.assertEqual([block["id"] for block in composed["blocks"]], ["study_button", "empty_group"])
+        self.assertEqual(composed["blocks"][0]["icon"], "target")
+        self.assertEqual(composed["blocks"][0]["tool"], "study")
+        self.assertEqual(composed["blocks"][0]["effects"], {
+            "enter": "focus", "hover": "tilt", "colors": {"surface": "#eaf4ff", "text": "#112233"},
+        })
+        self.assertEqual(composed["blocks"][1]["tools"], [])
+        self.assertEqual(composed["topbar"], {
+            "align": "center",
+            "effects": {"surface": "solid", "duration": 180},
+            "items": [
+                {"id": "wordmark", "title": "Góc học rộng"},
+                {"id": "quick", "type": "button", "tool": "commands", "icon": "bolt",
+                 "effects": {"hover": "lift", "enter": "rise", "easing": "even", "duration": 1000}},
+                {"id": "invalid", "type": "button", "tool": "library"},
+            ],
+        })
+        self.assertEqual(composed["nav"]["order"][:2], ["nav_button", "home"])
+        self.assertNotIn("invalid", composed["nav"]["order"])
+        self.assertEqual(composed["nav"]["hidden"], ["daily"])
+        self.assertEqual(composed["nav"]["effects"], {"surface": "clear"})
+        self.assertEqual(composed["nav"]["item_effects"], {"home": {"hover": "press", "colors": {"accent": "#ab12cd"}}})
+        self.assertEqual(composed["nav"]["buttons"], [
+            {"id": "nav_button", "type": "button", "tool": "sync", "effects": {"hover": "glow"}},
+        ])
+        self.assertEqual(theme.clean_custom_ui_presets([blank, composed]), [blank, composed])
 
 
 if __name__ == "__main__":

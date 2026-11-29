@@ -35,23 +35,98 @@ CUSTOM_UI_WIDTHS = {"compact", "normal", "wide"}
 CUSTOM_UI_GREETING_ALIGNS = {"default", "center"}
 CUSTOM_UI_SPANS = {"auto", "half", "full"}
 CUSTOM_UI_CORE_BLOCKS = ("greeting", "goal", "activity", "launchpad")
-CUSTOM_UI_BLOCK_TYPES = {"greeting", "goal", "activity", "launchpad", "toolbox", "quick_stats", "clock", "memo", "shortcuts"}
+CUSTOM_UI_BLOCK_TYPES = {*CUSTOM_UI_CORE_BLOCKS, "toolbox", "quick_stats", "clock", "memo", "shortcuts", "button"}
 CUSTOM_UI_TOOLBOX_STYLES = {"dock", "rail", "grid", "pill"}
 CUSTOM_UI_NAV_PLACEMENTS = {"default", "left", "right", "top", "bottom", "floating", "hidden"}
 CUSTOM_UI_NAV_ORIENTATIONS = {"auto", "vertical", "horizontal"}
 CUSTOM_UI_NAV_ITEMS = ("home", "daily", "stats", "library", "notebook", "appearance", "preferences", "launcher")
+CUSTOM_UI_TOPBAR_ITEMS = ("wordmark", "update", "status", "pomodoro", "guide", "layout", "fullscreen", "profile")
 CUSTOM_UI_TOOLS = {
     "home", "daily", "stats", "library", "notebook", "appearance", "preferences", "launcher",
     "add_cards", "browse", "sync", "import", "export", "studio", "commands", "fullscreen", "guide", "changelog",
+    "pomodoro", "profile", "layout", "addons", "shared", "about", "designer", "study",
 }
+CUSTOM_UI_ICONS = {"star", "bolt", "clock", "calendar", "layers", "file", "grid", "chart", "target"}
+CUSTOM_UI_EFFECTS = {
+    "surface": {"glass", "solid", "clear"},
+    "hover": {"none", "lift", "glow", "scale", "tilt", "press", "float", "tint"},
+    "enter": {"fade", "rise", "slide", "zoom", "spring", "drop", "turn", "focus", "stretch"},
+    "easing": {"soft", "even", "spring"},
+}
+CUSTOM_UI_COLOR_ROLES = ("surface", "text", "accent")
 _CUSTOM_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 _CTRL_SPACE_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _CTRL_KEEP_NL_RE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]+")
 
 
+def _choice(value: object, options: set[str], default: str) -> str:
+    return value if isinstance(value, str) and value in options else default
+
+
+def _custom_text(value: object, limit: int, multiline: bool = False) -> str:
+    if not isinstance(value, str):
+        return ""
+    return (_CTRL_KEEP_NL_RE.sub("", value) if multiline else _CTRL_SPACE_RE.sub(" ", value)).strip()[:limit]
+
+
+def _clean_effects(raw: object) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    effects = {key: choice for key, options in CUSTOM_UI_EFFECTS.items()
+               if (choice := _choice(raw.get(key), options, ""))}
+    duration = raw.get("duration")
+    if type(duration) is int:
+        effects["duration"] = max(180, min(1000, duration))
+    colors = raw.get("colors")
+    if isinstance(colors, dict):
+        valid_colors = {
+            role: color.lower() for role in CUSTOM_UI_COLOR_ROLES
+            if isinstance(color := colors.get(role), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
+        }
+        if valid_colors:
+            effects["colors"] = valid_colors
+    return effects
+
+
+def _clean_button(raw: dict) -> dict:
+    tool = _choice(raw.get("tool"), CUSTOM_UI_TOOLS, "library")
+    result = {"tool": tool}
+    if icon := _choice(raw.get("icon"), CUSTOM_UI_ICONS, ""):
+        result["icon"] = icon
+    return result
+
+
+def _clean_bar_items(raw: object, builtin: tuple[str, ...]) -> list[dict]:
+    items = []
+    if not isinstance(raw, list):
+        return items
+    seen: set[str] = set()
+    for item in raw:
+        if len(items) >= CUSTOM_UI_MAX_BLOCKS:
+            break
+        if not isinstance(item, dict):
+            continue
+        key = item.get("id")
+        if not isinstance(key, str) or not _CUSTOM_ID_RE.fullmatch(key) or key in seen:
+            continue
+        if key in builtin:
+            entry = {"id": key}
+        elif item.get("type") == "button":
+            entry = {"id": key, "type": "button", **_clean_button(item)}
+        else:
+            continue
+        if title := _custom_text(item.get("title"), 60):
+            entry["title"] = title
+        if effects := _clean_effects(item.get("effects")):
+            entry["effects"] = effects
+        items.append(entry)
+        seen.add(key)
+    return items
+
+
 def _clean_nav(raw: object) -> dict:
     if not isinstance(raw, dict):
-        return {"placement": "default", "orientation": "auto", "x": 20, "y": 90, "order": list(CUSTOM_UI_NAV_ITEMS), "hidden": []}
+        raw = {}
     placement = raw.get("placement")
     if not isinstance(placement, str) or placement not in CUSTOM_UI_NAV_PLACEMENTS:
         placement = "default"
@@ -60,22 +135,36 @@ def _clean_nav(raw: object) -> dict:
         orientation = "auto"
     x = max(0, min(2400, raw["x"])) if type(raw.get("x")) is int else 20
     y = max(0, min(1600, raw["y"])) if type(raw.get("y")) is int else 90
+    buttons = [item for item in _clean_bar_items(raw.get("buttons"), ()) if item["id"] not in CUSTOM_UI_NAV_ITEMS]
+    all_items = (*CUSTOM_UI_NAV_ITEMS, *(item["id"] for item in buttons))
     raw_order = raw.get("order")
     order: list[str] = []
     if isinstance(raw_order, list):
         for item in raw_order:
-            if isinstance(item, str) and item in CUSTOM_UI_NAV_ITEMS and item not in order:
+            if isinstance(item, str) and item in all_items and item not in order:
                 order.append(item)
-    for item in CUSTOM_UI_NAV_ITEMS:
+    for item in all_items:
         if item not in order:
             order.append(item)
     raw_hidden = raw.get("hidden")
     hidden: list[str] = []
     if isinstance(raw_hidden, list):
         for item in raw_hidden:
-            if isinstance(item, str) and item in CUSTOM_UI_NAV_ITEMS and item not in hidden:
+            if isinstance(item, str) and item in all_items and item not in hidden:
                 hidden.append(item)
-    return {"placement": placement, "orientation": orientation, "x": x, "y": y, "order": order, "hidden": hidden}
+    nav = {"placement": placement, "orientation": orientation, "x": x, "y": y, "order": order, "hidden": hidden}
+    if buttons:
+        nav["buttons"] = buttons
+    if raw.get("show_brand") is False:
+        nav["show_brand"] = False
+    if effects := _clean_effects(raw.get("effects")):
+        nav["effects"] = effects
+    item_effects = raw.get("item_effects")
+    if isinstance(item_effects, dict):
+        valid_items = {key: effects for key in CUSTOM_UI_NAV_ITEMS if (effects := _clean_effects(item_effects.get(key)))}
+        if valid_items:
+            nav["item_effects"] = valid_items
+    return nav
 
 
 def clean_custom_ui_presets(raw: object) -> list[dict]:
@@ -92,10 +181,7 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
         pid = item.get("id")
         if not isinstance(pid, str) or not _CUSTOM_ID_RE.fullmatch(pid) or pid in seen_preset_ids:
             continue
-        raw_name = item.get("name")
-        name = _CTRL_SPACE_RE.sub(" ", raw_name).strip()[:48] if isinstance(raw_name, str) else ""
-        if not name:
-            name = "Bố cục tùy chỉnh"
+        name = _custom_text(item.get("name"), 48) or "Bố cục tùy chỉnh"
         base = item.get("base")
         if not isinstance(base, str) or base not in DASHBOARD_LAYOUTS:
             base = DEFAULT_LAYOUT
@@ -119,6 +205,7 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
         greeting_align = item.get("greeting_align")
         if not isinstance(greeting_align, str) or greeting_align not in CUSTOM_UI_GREETING_ALIGNS:
             greeting_align = "default"
+        home_composed = item.get("home_composed") is True
         nav = _clean_nav(item.get("nav"))
         raw_blocks = item.get("blocks")
         blocks: list[dict] = []
@@ -140,7 +227,7 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
                     seen_core.add(btype)
                 else:
                     bid = blk.get("id")
-                    if not isinstance(bid, str) or not _CUSTOM_ID_RE.fullmatch(bid):
+                    if not isinstance(bid, str) or not _CUSTOM_ID_RE.fullmatch(bid) or bid in CUSTOM_UI_CORE_BLOCKS:
                         continue
                 if bid in seen_block_ids:
                     continue
@@ -159,17 +246,15 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
                     entry["h"] = 0 if blk["h"] <= 0 else max(56, min(1200, blk["h"]))
                 if type(blk.get("z")) is int:
                     entry["z"] = max(1, min(50, blk["z"]))
+                if effects := _clean_effects(blk.get("effects")):
+                    entry["effects"] = effects
                 if btype not in CUSTOM_UI_CORE_BLOCKS:
-                    raw_title = blk.get("title")
-                    if isinstance(raw_title, str):
-                        title = _CTRL_SPACE_RE.sub(" ", raw_title).strip()[:60]
-                        if title:
-                            entry["title"] = title
-                    raw_body = blk.get("body")
-                    if isinstance(raw_body, str):
-                        body = _CTRL_KEEP_NL_RE.sub("", raw_body).strip()[:320]
-                        if body:
-                            entry["body"] = body
+                    if title := _custom_text(blk.get("title"), 60):
+                        entry["title"] = title
+                    if body := _custom_text(blk.get("body"), 320, multiline=True):
+                        entry["body"] = body
+                if btype == "button":
+                    entry.update(_clean_button(blk))
                 if btype == "toolbox":
                     style = blk.get("style")
                     entry["style"] = style if isinstance(style, str) and style in CUSTOM_UI_TOOLBOX_STYLES else "dock"
@@ -179,15 +264,16 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
                         for t in raw_tools:
                             if isinstance(t, str) and t in CUSTOM_UI_TOOLS and t not in tools and len(tools) < 16:
                                 tools.append(t)
-                    if not tools:
+                    if not tools and (not home_composed or not isinstance(raw_tools, list)):
                         tools = ["add_cards", "browse", "daily", "stats", "notebook", "sync"]
                     entry["tools"] = tools
                 blocks.append(entry)
-        for core in ("activity", "launchpad"):
-            if core not in seen_core:
-                blocks.append({"id": core, "type": core, "span": "auto", "hidden": False})
+        if not home_composed:
+            for core in ("activity", "launchpad"):
+                if core not in seen_core:
+                    blocks.append({"id": core, "type": core, "span": "auto", "hidden": False})
         seen_preset_ids.add(pid)
-        out.append({
+        preset = {
             "id": pid,
             "name": name,
             "base": base,
@@ -203,13 +289,28 @@ def clean_custom_ui_presets(raw: object) -> list[dict]:
             "greeting_align": greeting_align,
             "nav": nav,
             "blocks": blocks,
-        })
+        }
+        if home_composed:
+            preset["home_composed"] = True
+        if scene := _choice(item.get("background_fx"), {"aurora", "spotlight", "quiet"}, ""):
+            preset["background_fx"] = scene
+        if isinstance(topbar := item.get("topbar"), dict):
+            preset["topbar"] = {
+                "align": _choice(topbar.get("align"), {"start", "center", "end", "spread"}, "spread"),
+                "items": _clean_bar_items(topbar.get("items"), CUSTOM_UI_TOPBAR_ITEMS),
+            }
+            if effects := _clean_effects(topbar.get("effects")):
+                preset["topbar"]["effects"] = effects
+        out.append(preset)
     return out
+
+
 THEME_DEFAULTS = {
     "theme": "dusk",
     "surface_style": "frosted",
     "motion_preset": "fade",
-    "motion_duration": 220,
+    "motion_duration": 380,
+    "reviewer_motion": "flip",
     "color_theme": "nos",
     "accent": "blue",
     "custom_accent": "#83b8ff",
@@ -294,6 +395,7 @@ def clean_theme_settings(raw: object) -> dict:
                          ("rating_colors", RATING_COLOR_MODES), ("font_family", FONT_FAMILIES),
                          ("layout", DASHBOARD_LAYOUTS), ("sidebar_side", SIDEBAR_SIDES),
                          ("language", LANGUAGE_PREFERENCES),
+                         ("reviewer_motion", {"flip", "slide", "none"}),
                          ("surface_style", {"frosted", "liquid"}),
                          ("motion_preset", {"none", "fade", "rise", "slide", "zoom", "spring"})):
         value = raw.get(key)
@@ -327,4 +429,6 @@ def clean_theme_settings(raw: object) -> dict:
         active_id = raw["custom_ui_active"].strip()
         if active_id == "" or _CUSTOM_ID_RE.fullmatch(active_id):
             result["custom_ui_active"] = active_id
+    if type(raw.get("custom_ui_tour_seen")) is bool:
+        result["custom_ui_tour_seen"] = raw["custom_ui_tour_seen"]
     return result

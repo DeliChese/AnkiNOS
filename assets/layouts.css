@@ -1,5 +1,7 @@
-/* AnkiNOS layouts: five structural UIs chosen by #nos-app[data-layout]. Colors come from theme tokens. */
-@keyframes nos-rise { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+/* Six dashboard layouts and their motion. */
+:root { --nos-motion-ease: cubic-bezier(.23,.7,.33,1); }
+@keyframes nos-rise { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } }
+@keyframes nos-layout-fade { from { opacity: 0; } }
 @keyframes nos-drift-a { 0%,100% { transform: translate3d(-8%,-6%,0) scale(1); } 50% { transform: translate3d(12%,8%,0) scale(1.18); } }
 @keyframes nos-drift-b { 0%,100% { transform: translate3d(8%,10%,0) scale(1.1); } 50% { transform: translate3d(-12%,-6%,0) scale(.92); } }
 @keyframes nos-drift-c { 0%,100% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(-8%,14%,0) scale(1.22); } }
@@ -18,30 +20,37 @@
 #nos-app .nos-spotlight { position: absolute; left: -280px; top: -280px; width: 560px; height: 560px; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle, color-mix(in srgb, var(--accent, #83b8ff) 30%, transparent), transparent 62%); transition: opacity .5s ease; will-change: transform; }
 #nos-app.nos-spot-on .nos-spotlight { opacity: 1; }
 #nos-app[data-color-mode="light"] .nos-aurora { opacity: .45; }
-#nos-app:is(.lite-mode,[data-custom-background="true"],[data-theme="oled"],[data-layout="zen"]) :is(.nos-aurora,.nos-spotlight) { display: none; }
+#nos-app:is(.lite-mode,[data-theme="oled"],[data-cui-scene="quiet"]) :is(.nos-aurora,.nos-spotlight),
+#nos-app[data-cui-scene="aurora"] .nos-spotlight,
+#nos-app[data-cui-scene="spotlight"] .nos-aurora,
+#nos-app:is(:not([data-cui-scene]),[data-cui-scene="layout"]):is([data-custom-background="true"],[data-layout="zen"]) :is(.nos-aurora,.nos-spotlight) { display: none; }
 #nos-app:not([data-color-theme]) .nos-aurora i, #nos-app.reduce-motion .nos-aurora i { animation: none; }
 #nos-app.reduce-motion .nos-spotlight { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  #nos-app:not([data-animations="on"]) .nos-aurora i { animation: none; }
+  #nos-app:not([data-animations="on"]) .nos-aurora i { animation: none !important; }
   #nos-app:not([data-animations="on"]) .nos-spotlight { display: none; }
   #nos-app:not([data-animations="on"]).nos-entering [data-enter] { animation: none !important; }
 }
 
 /* ---------- Shared micro-interactions ---------- */
-#nos-app.nos-entering [data-enter] { animation: nos-rise .75s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--i, 0) * 75ms); }
+#nos-app.nos-entering [data-enter] { animation: nos-rise 750ms cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--nos-enter-order, 0) * 75ms); }
+#nos-app[data-layout="zen"].nos-entering .topbar[data-enter] { animation-name: nos-layout-fade; }
+@media (max-width: 720px) {
+  #nos-app.nos-entering .rail[data-enter] { animation-name: nos-layout-fade; }
+}
 #nos-app.reduce-motion.nos-entering [data-enter] { animation: none; }
 #nos-app :is(.primary-button,.subtle-button,.nos-layout-option,.nos-layout-card,.rail-button,.settings-nav-btn) { position: relative; overflow: hidden; isolation: isolate; }
 #nos-app .nos-ripple { position: absolute; border-radius: 50%; pointer-events: none; background: currentColor; z-index: -1; animation: nos-ripple .65s ease-out forwards; }
-#nos-app .study-launchpad, #nos-app .daily-goal, #nos-app .activity-panel { transition: transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s ease, border-color .4s ease; }
-#nos-app .study-launchpad:hover { border-color: color-mix(in srgb, var(--accent, #83b8ff) 55%, var(--edge)); box-shadow: 0 18px 50px color-mix(in srgb, var(--accent, #83b8ff) 18%, transparent); }
-#nos-app .activity-panel:hover { border-color: color-mix(in srgb, var(--accent, #83b8ff) 40%, var(--edge)) !important; }
-#nos-app .daily-goal:hover { border-color: color-mix(in srgb, var(--success, #a2efd2) 55%, var(--edge)) !important; }
+#nos-app :is(.study-launchpad,.daily-goal,.activity-panel):not([data-cui-hover]) { transition: transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s ease, border-color .4s ease; }
+#nos-app .study-launchpad:not([data-cui-hover]):hover { border-color: color-mix(in srgb, var(--accent, #83b8ff) 55%, var(--edge)); box-shadow: 0 18px 50px color-mix(in srgb, var(--accent, #83b8ff) 18%, transparent); }
+#nos-app .activity-panel:not([data-cui-hover]):hover { border-color: color-mix(in srgb, var(--accent, #83b8ff) 40%, var(--edge)) !important; }
+#nos-app .daily-goal:not([data-cui-hover]):hover { border-color: color-mix(in srgb, var(--success, #a2efd2) 55%, var(--edge)) !important; }
 #nos-app .study-actions .primary-button { transition: transform .2s ease, box-shadow .3s ease, filter .3s ease; }
 #nos-app .study-actions .primary-button:not(:disabled):hover { box-shadow: 0 10px 28px color-mix(in srgb, var(--primary, #477deb) 45%, transparent); filter: brightness(1.06); transform: translateY(-1px); }
 #nos-app .study-actions .primary-button::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%); transform: translateX(-120%); transition: transform .8s ease; pointer-events: none; }
 #nos-app .study-actions .primary-button:not(:disabled):hover::after { transform: translateX(120%); }
 #nos-app .rail-button .icon { transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
-#nos-app .rail-button:hover .icon { transform: translateY(-1px) scale(1.08); }
+#nos-app .rail-button:not([data-cui-hover]):hover .icon { transform: translateY(-1px) scale(1.08); }
 #nos-app .rail-button.active::before { content: ''; position: absolute; left: -11px; top: 13px; bottom: 13px; width: 3px; border-radius: 3px; background: var(--accent, #83b8ff); box-shadow: 0 0 12px var(--accent, #83b8ff); }
 #nos-app .heat-cell { transition: transform .15s ease; }
 #nos-app .heat-cell:not(.blank):hover { transform: scale(1.35); z-index: 2; position: relative; }
@@ -58,7 +67,7 @@
 #nos-app.nos-vt .daily-goal { view-transition-name: nos-goal; }
 #nos-app.nos-vt #activity-panel { view-transition-name: nos-activity; }
 #nos-app.nos-vt #study-launchpad { view-transition-name: nos-study; }
-::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+html.nos-layout-transition::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
 
 /* ---------- Layout switcher (topbar) ---------- */
 #nos-app .nos-layout-toggle .icon { width: 19px; height: 19px; }
@@ -775,6 +784,7 @@
 
 #nos-app:not([data-color-theme]) .brand .icon,
 #nos-app:not([data-color-theme]) :is(.greeting,.greeting > div)::before,
+#nos-app[data-cui-scene="quiet"] :is(.greeting,.greeting > div)::before,
 #nos-app:is(.lite-mode,.reduce-motion) :is(.nos-layout-menu,.nos-layout-card,.rail,.nos-edge-dock,.nos-edge-handle,.rail-button,.brand,.launcher-button,.rail-button .icon,.brand .icon,.brand span,.rail-button span,.launcher-button .launcher-label,.study-launchpad,.activity-panel,.daily-goal,.heat-cell,.study-actions .primary-button,.settings-tab-pane),
 #nos-app:is(.lite-mode,.reduce-motion) :is(.greeting,.greeting > div)::before {
   animation: none !important;
@@ -784,6 +794,11 @@
 #nos-app:is(.lite-mode,.reduce-motion) .rail-elastic { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
+  #nos-app:not([data-animations="on"]) :is(.nos-layout-menu,.nos-layout-card,.rail,.nos-edge-dock,.nos-edge-handle,.nos-edge-handle span,.rail-button,.brand,.launcher-button,.rail-button .icon,.brand .icon,.brand span,.rail-button span,.launcher-button .launcher-label,.study-launchpad,.activity-panel,.daily-goal,.heat-cell,.study-actions .primary-button,.topbar-actions),
+  #nos-app:not([data-animations="on"]) :is(.greeting,.greeting > div)::before {
+    animation: none !important;
+    transition: none !important;
+  }
   #nos-app:not([data-animations="on"]) .study-actions .primary-button::after { display: none; }
 }
 

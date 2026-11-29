@@ -1,6 +1,4 @@
-/* AnkiNOS Pomodoro — 4 Clock UI Modes, Studio Popover, Zen Break Screen & Floating Window.
- * Strictly consumes theme tokens (--surface, --text, --blue, --success, --warning, --border).
- * Never targets #qa or native card content. */
+/* Pomodoro clocks, setup surfaces and Reviewer progress frame. */
 
 /* ---------- Header Micro-Chip (Dashboard topbar & Reviewer header) ---------- */
 .nos-pomo-chip {
@@ -10,17 +8,17 @@
   height: 34px;
   padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   background: var(--surface);
   color: var(--text);
-  font: 600 12.5px/1 var(--font-sans, inherit);
+  font: 600 12.5px/1 var(--nos-font, inherit);
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
   transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease, box-shadow 160ms ease;
 }
 .nos-pomo-chip:hover {
-  border-color: color-mix(in srgb, var(--blue) 52%, var(--border));
+  border-color: color-mix(in srgb, var(--blue) 52%, var(--edge));
   background: color-mix(in srgb, var(--blue) 10%, var(--surface));
 }
 .nos-pomo-chip:focus-visible {
@@ -28,15 +26,15 @@
   outline-offset: 2px;
 }
 .nos-pomo-chip[data-active="true"][data-phase="study"] {
-  border-color: color-mix(in srgb, var(--blue) 58%, var(--border));
+  border-color: color-mix(in srgb, var(--blue) 58%, var(--edge));
   background: color-mix(in srgb, var(--blue) 14%, var(--surface));
 }
 .nos-pomo-chip[data-active="true"][data-phase="break"] {
-  border-color: color-mix(in srgb, var(--success) 58%, var(--border));
+  border-color: color-mix(in srgb, var(--success) 58%, var(--edge));
   background: color-mix(in srgb, var(--success) 14%, var(--surface));
 }
 .nos-pomo-chip[data-paused="true"] {
-  border-color: color-mix(in srgb, var(--warning) 56%, var(--border));
+  border-color: color-mix(in srgb, var(--warning) 56%, var(--edge));
 }
 .nos-pomo-chip[data-awaiting="true"] {
   border-color: var(--warning);
@@ -97,15 +95,15 @@
   width: auto;
   padding: 0 10px;
   gap: 6px;
-  border-color: color-mix(in srgb, var(--blue) 50%, var(--border));
+  border-color: color-mix(in srgb, var(--blue) 50%, var(--edge));
   background: color-mix(in srgb, var(--blue) 12%, var(--surface));
 }
 #pomodoro-toggle.is-live[data-phase="break"] {
-  border-color: color-mix(in srgb, var(--success) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--success) 55%, var(--edge));
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 #pomodoro-toggle .pomo-btn-time {
-  font: 600 12px/1 var(--font-sans, inherit);
+  font: 600 12px/1 var(--nos-font, inherit);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -118,57 +116,117 @@
   display: none;
 }
 
-/* ---------- Zen Ambient Bar (UI Mode 4: zero clock anxiety) ---------- */
-.nos-pomo-ambient-bar {
+/* The same counterclockwise route drives the remaining edge and its stickers. */
+.nos-pomo-review-frame {
   position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.nos-pomo-review-frame[hidden] { display: none; }
+:is(.nos-pomo-review-frame, .nos-pomo-clock-frame) {
+  overflow: clip;
+  --pomo-phase: var(--blue);
+}
+:is(.nos-pomo-review-frame, .nos-pomo-clock-frame)[data-phase="break"] { --pomo-phase: var(--success); }
+.nos-pomo-clock-frame {
+  position: relative;
+  width: min(196px, 100%);
+  height: 94px;
+  display: grid;
+  place-items: center;
+}
+.nos-pomo-clock-frame .pomo-digits { font-size: 28px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.nos-pomo-frame-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.nos-pomo-frame-track { stroke: color-mix(in srgb, var(--pomo-phase) 24%, transparent); stroke-width: 1.5; }
+.nos-pomo-frame-fill {
+  stroke: var(--pomo-phase);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: calc(0 - var(--pomo-frame-elapsed, 0));
+  transition: stroke-dashoffset 1s linear;
+}
+.nos-pomo-frame-flight {
+  position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  height: 4px;
-  z-index: 1200;
-  background: color-mix(in srgb, var(--surface) 45%, transparent);
-  cursor: pointer;
+  width: 0;
+  height: 0;
+  offset-path: var(--pomo-frame-route, none);
+  offset-anchor: 0 0;
+  offset-distance: calc(var(--pomo-frame-elapsed, 0) * 100%);
+  transition: offset-distance 1s linear;
 }
-.nos-pomo-ambient-bar[hidden] { display: none; }
-.nos-pomo-ambient-fill {
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, var(--blue), color-mix(in srgb, var(--blue) 70%, var(--primary)));
-  transition: width 320ms linear, background 240ms ease;
-}
-.nos-pomo-ambient-bar[data-phase="break"] .nos-pomo-ambient-fill {
-  background: linear-gradient(90deg, var(--success), color-mix(in srgb, var(--success) 75%, var(--blue)));
-}
-.nos-pomo-ambient-bar[data-paused="true"] .nos-pomo-ambient-fill {
-  background: var(--warning);
-}
-.nos-pomo-ambient-peek {
+.nos-pomo-sticker {
   position: absolute;
-  top: 6px;
-  left: 50%;
-  transform: translateX(-50%) translateY(-6px);
-  opacity: 0;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(var(--glass-blur, 14px));
-  color: var(--text);
-  font: 600 12px/1 var(--font-sans, inherit);
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
-  transition: opacity 160ms ease, transform 160ms ease;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  translate: -50% -50%;
+  animation: nos-pomo-sticker-drift 3.4s ease-in-out infinite alternate;
 }
-.nos-pomo-ambient-bar:hover .nos-pomo-ambient-peek,
-.nos-pomo-ambient-bar:focus-within .nos-pomo-ambient-peek {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-  pointer-events: auto;
+.nos-pomo-sticker-star {
+  width: 24px;
+  height: 24px;
+  fill: color-mix(in srgb, var(--pomo-phase) 36%, white);
+  stroke: var(--pomo-phase);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--pomo-phase) 72%, transparent));
+  animation-name: nos-pomo-sticker-shine;
 }
+.nos-pomo-sticker-planet {
+  width: 13px;
+  height: 13px;
+  left: -21px;
+  top: -12px;
+  fill: color-mix(in srgb, var(--pomo-phase) 64%, white);
+  --pomo-drift-x: -3px;
+  --pomo-drift-y: -3px;
+  animation-delay: -.8s;
+}
+.nos-pomo-sticker-planet ellipse { fill: none; stroke: var(--pomo-phase); stroke-width: 1.8; }
+.nos-pomo-sticker-diamond {
+  width: 6px;
+  height: 6px;
+  left: 10px;
+  top: -12px;
+  fill: var(--warning);
+  --pomo-drift-x: 2px;
+  --pomo-drift-y: -3px;
+  animation-delay: -1.6s;
+}
+.nos-pomo-sticker-glint {
+  width: 8px;
+  height: 8px;
+  left: -5px;
+  top: -20px;
+  fill: var(--pomo-phase);
+  --pomo-drift-x: 4px;
+  --pomo-drift-y: 2px;
+  animation-delay: -2.4s;
+}
+@keyframes nos-pomo-sticker-shine {
+  from { transform: scale(.97) rotate(-7deg); }
+  to { transform: scale(1.1) rotate(7deg); }
+}
+@keyframes nos-pomo-sticker-drift {
+  from { transform: scale(.82); opacity: .64; }
+  to { transform: translate(var(--pomo-drift-x), var(--pomo-drift-y)) scale(1.08); opacity: 1; }
+}
+[data-ending] .nos-pomo-frame-fill { stroke-width: 3.4; }
+[data-ending] .nos-pomo-sticker { animation-duration: 1.9s; }
+:is([data-paused="true"], [data-pomo-reset]) :is(.nos-pomo-frame-fill, .nos-pomo-frame-flight) {
+  transition: none;
+}
+[data-paused="true"] .nos-pomo-sticker { animation-play-state: paused; }
 
 /* ---------- Non-blocking Phase Completion Banner ---------- */
 .nos-pomo-banner {
@@ -184,15 +242,15 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--border));
-  background: color-mix(in srgb, var(--surface) var(--glass-card-alpha, 92%), transparent);
+  border: 1px solid color-mix(in srgb, var(--blue) 45%, var(--edge));
+  background: var(--surface);
   backdrop-filter: blur(var(--glass-blur, 16px));
   color: var(--text);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
 }
 .nos-pomo-banner[hidden] { display: none; }
 .nos-pomo-banner[data-kind="break_done"] {
-  border-color: color-mix(in srgb, var(--success) 52%, var(--border));
+  border-color: color-mix(in srgb, var(--success) 52%, var(--edge));
 }
 .nos-pomo-banner-text {
   margin: 0;
@@ -207,115 +265,83 @@
   gap: 6px;
 }
 
-/* ---------- Studio Control Popover ---------- */
+/* The menu uses an opaque reading surface with glass highlights at its edge. */
 .nos-pomo-popover {
   position: fixed;
   top: 56px;
-  right: 16px;
-  width: min(372px, calc(100vw - 20px));
-  max-height: calc(100vh - 76px);
-  overflow-y: auto;
+  left: 10px;
+  width: min(420px, calc(100vw / var(--pomo-zoom, 1) - 20px));
+  max-height: calc(100dvh / var(--pomo-zoom, 1) - 20px);
   z-index: 1300;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--edge);
   border-radius: 20px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) var(--glass-card-alpha, 94%), transparent);
-  backdrop-filter: blur(var(--glass-blur, 18px));
+  background: var(--surface);
   color: var(--text);
-  padding: 16px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.34);
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
+  font: 13px/1.45 var(--nos-font, inherit);
+  box-shadow: 0 16px 40px #0005, inset 0 1px color-mix(in srgb, var(--blue) 24%, transparent);
 }
 .nos-pomo-popover[hidden] { display: none; }
-.nos-pomo-head {
+.nos-pomo-head,
+.nos-pomo-widget-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.nos-pomo-head-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.nos-pomo-head-title strong {
-  font-size: 14.5px;
-  font-weight: 700;
-}
+.nos-pomo-head-title { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+:is(#nos-app, #nos-review-shell) .nos-pomo-head-title h2 { margin: 0; font-size: 19px; font-weight: 680; line-height: 1.2; }
 .nos-pomo-phase-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
+  padding: 2px 7px;
   border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   font-size: 11px;
-  font-weight: 600;
-  background: color-mix(in srgb, var(--blue) 16%, transparent);
+  font-weight: 650;
   color: var(--blue);
 }
-.nos-pomo-phase-badge[data-phase="break"] {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
-}
-.nos-pomo-head-tools {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.nos-pomo-icon-btn {
+.nos-pomo-phase-badge[data-phase="break"] { color: var(--success); }
+.nos-pomo-head-tools, .nos-pomo-widget-tools { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: transparent;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
-  font-size: 13px;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  font: 600 14px/1 var(--nos-font, inherit);
+  transition: border-color 180ms ease;
 }
-.nos-pomo-icon-btn:hover {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  border-color: color-mix(in srgb, var(--blue) 45%, var(--border));
-}
-.nos-pomo-icon-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--blue) 16%, transparent);
-  border-color: var(--blue);
-  color: var(--blue);
-}
-
-/* ---------- Clock Visual Stage (Shared across Popover, In-Page Widget & Floating Window) ---------- */
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-icon-btn:hover,
+.nos-pomo-icon-btn[aria-pressed="true"] { background: var(--surface); border-color: var(--blue); }
 .nos-pomo-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px 10px;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  background: color-mix(in srgb, var(--surface) 58%, transparent);
-}
-.nos-pomo-cycles {
-  display: inline-flex;
-  align-items: center;
+  display: grid;
+  justify-items: center;
   gap: 6px;
-  font-size: 11.5px;
-  color: var(--muted);
+  padding: 12px 10px 9px;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--blue) 20%, transparent);
 }
-.nos-pomo-cycle-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 20%, transparent);
-}
-.nos-pomo-cycle-dot.done {
-  background: var(--blue);
-}
+.nos-pomo-stage[data-phase="break"] { box-shadow: inset 0 2px 0 color-mix(in srgb, var(--success) 25%, transparent); }
+.nos-pomo-stage-label { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nos-pomo-stage .nos-pomo-clock-pill { padding: 3px 12px; border: 0; background: transparent; }
+.nos-pomo-stage .nos-pomo-clock-pill .pomo-digits { font-size: 42px; line-height: 1.12; }
+.nos-pomo-stage .nos-pomo-clock-ring, .nos-pomo-stage .nos-pomo-clock-ring svg { width: 126px; height: 126px; }
 
 /* UI Mode 1: Pill display */
 .nos-pomo-clock-pill {
@@ -324,11 +350,11 @@
   gap: 12px;
   padding: 8px 18px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--blue) 38%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--blue) 38%, var(--edge));
   background: color-mix(in srgb, var(--blue) 9%, var(--surface));
 }
 .nos-pomo-clock-pill[data-phase="break"] {
-  border-color: color-mix(in srgb, var(--success) 42%, var(--border));
+  border-color: color-mix(in srgb, var(--success) 42%, var(--edge));
   background: color-mix(in srgb, var(--success) 10%, var(--surface));
 }
 .nos-pomo-clock-pill .pomo-digits {
@@ -401,13 +427,13 @@
   min-width: 72px;
   height: 76px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--edge) 90%, transparent);
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--text) 9%, var(--surface)) 0%,
     color-mix(in srgb, var(--text) 4%, var(--surface)) 49%,
     color-mix(in srgb, var(--surface) 92%, #000) 50%,
-    color-mix(in srgb, var(--surface) 84%, var(--text) 4%) 100%
+    color-mix(in srgb, var(--text) 4%, var(--surface)) 100%
   );
   display: grid;
   place-items: center;
@@ -420,7 +446,7 @@
   right: 0;
   top: 50%;
   height: 1px;
-  background: color-mix(in srgb, var(--border) 90%, transparent);
+  background: color-mix(in srgb, var(--edge) 90%, transparent);
 }
 .nos-pomo-flip-card span {
   font-size: 36px;
@@ -436,46 +462,155 @@
   padding-bottom: 4px;
 }
 .nos-pomo-clock-flip[data-phase="break"] .nos-pomo-flip-card {
-  border-color: color-mix(in srgb, var(--success) 48%, var(--border));
+  border-color: color-mix(in srgb, var(--success) 48%, var(--edge));
 }
 
-/* UI Mode 4: Ambient Bar preview inside Popover / Float */
-.nos-pomo-clock-ambient {
-  width: 100%;
+/* The wax level represents time left. The wick, flame and embers follow it. */
+.nos-pomo-clock-candle {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 6px 4px;
-}
-.nos-pomo-ambient-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 12%, transparent);
-  overflow: hidden;
-}
-.nos-pomo-ambient-track > i {
-  display: block;
-  height: 100%;
-  width: 0%;
-  border-radius: 999px;
-  background: var(--blue);
-  transition: width 280ms linear;
-}
-.nos-pomo-clock-ambient[data-phase="break"] .nos-pomo-ambient-track > i {
-  background: var(--success);
-}
-.nos-pomo-ambient-meta {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  --pomo-phase: var(--blue);
+  --pomo-wax-light: color-mix(in srgb, var(--pomo-phase) 20%, #fff1d4);
 }
-.nos-pomo-ambient-meta strong {
-  color: var(--text);
-  font-size: 15px;
+.nos-pomo-clock-candle[data-phase="break"] { --pomo-phase: var(--success); }
+.nos-pomo-candle {
+  width: 74px;
+  height: 116px;
+  flex: 0 0 auto;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+}
+.nos-pomo-candle-plate {
+  width: 63px;
+  height: 11px;
+  position: absolute;
+  bottom: 3px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: linear-gradient(var(--inner), color-mix(in srgb, var(--pomo-phase) 32%, var(--surface)));
+  box-shadow: 0 4px 8px color-mix(in srgb, var(--text) 14%, transparent);
+}
+.nos-pomo-candle-wax {
+  width: 38px;
+  height: calc(13px + 48px * var(--pomo-left, 1));
+  position: absolute;
+  bottom: 8px;
+  border-radius: 7px 7px 5px 5px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--pomo-phase) 72%, var(--pomo-wax-light)),
+    var(--pomo-wax-light) 36%,
+    color-mix(in srgb, var(--pomo-phase) 42%, var(--pomo-wax-light)));
+  box-shadow: inset 0 -3px color-mix(in srgb, var(--pomo-phase) 26%, transparent), 0 3px 6px #0002;
+  transition: height 1s linear;
+}
+.nos-pomo-candle-wax::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--pomo-wax-light);
+  box-shadow: inset 0 1px #fff8;
+}
+.nos-pomo-candle-wax::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 5px;
+  width: 7px;
+  height: 31%;
+  border-radius: 20% 20% 65% 65%;
+  background: color-mix(in srgb, var(--pomo-wax-light) 75%, white);
+  box-shadow: 18px 2px 0 -1.5px var(--pomo-wax-light);
+}
+.nos-pomo-candle-wick {
+  position: absolute;
+  left: calc(50% - 1px);
+  bottom: calc(100% - 3px);
+  height: 8px;
+  width: 2px;
+  background: #382a2a;
+  border-radius: 2px;
+  transform: rotate(11deg);
+}
+.nos-pomo-candle-halo {
+  position: absolute;
+  z-index: -1;
+  bottom: calc(100% - 14px);
+  left: calc(50% - 37px);
+  width: 74px;
+  height: 63px;
+  background: radial-gradient(ellipse, #ffb24e66, #ffbb491a 48%, transparent 70%);
+  animation: nos-pomo-candle-glow 2.6s ease-in-out infinite alternate;
+}
+.nos-pomo-candle-flame {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: calc(50% - 9px);
+  width: 18px;
+  height: 31px;
+  border-radius: 72% 28% 50% 50% / 70% 68% 32% 30%;
+  background: linear-gradient(5deg, #fff2c8 8%, #ffd773 42%, #ff9f45 72%, #f1703f);
+  box-shadow: 0 0 8px #ffb55480;
+  transform-origin: center 94%;
+  animation: nos-pomo-flame 2.4s ease-in-out infinite;
+}
+.nos-pomo-candle-flame::after {
+  content: '';
+  position: absolute;
+  inset: 49% 26% 11% 25%;
+  border-radius: 70% 30% 50% 50% / 73% 67% 33% 27%;
+  background: linear-gradient(#fff6d5, #fffdf5);
+}
+.nos-pomo-candle-ember {
+  position: absolute;
+  bottom: calc(100% + 20px);
+  left: calc(50% + 7px);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #ffca71;
+  opacity: 0;
+  --pomo-ember-x: 5px;
+  animation: nos-pomo-ember-rise 3.8s ease-out infinite;
+}
+.nos-pomo-candle-ember.small {
+  left: calc(50% - 5px);
+  bottom: calc(100% + 24px);
+  width: 2px;
+  height: 2px;
+  --pomo-ember-x: -6px;
+  animation-delay: -1.75s;
+}
+@keyframes nos-pomo-flame {
+  0%, 100% { transform: rotate(-5deg) scale(.94, 1.06); }
+  25% { transform: rotate(6deg) scale(1.04, .94); }
+  57% { transform: rotate(-2deg) scale(.91, 1.13); }
+  82% { transform: rotate(4deg) scale(1.04, .97); }
+}
+@keyframes nos-pomo-candle-glow {
+  from { transform: scale(.88); opacity: .7; }
+  to { transform: scale(1.1); opacity: 1; }
+}
+@keyframes nos-pomo-ember-rise {
+  0%, 23% { transform: translateY(0) scale(.8); opacity: 0; }
+  37% { opacity: .95; }
+  72%, 100% { transform: translate(var(--pomo-ember-x), -21px) scale(.38); opacity: 0; }
+}
+.nos-pomo-clock-candle .pomo-digits { font-size: 30px; font-weight: 720; font-variant-numeric: tabular-nums; }
+.nos-pomo-clock-candle[data-paused="true"] .nos-pomo-candle-flame {
+  transform: scale(.7, .48);
+  opacity: .5;
+  animation: none;
+}
+.nos-pomo-clock-candle[data-paused="true"] .nos-pomo-candle-wax { transition: none; }
+.nos-pomo-clock-candle[data-paused="true"] :is(.nos-pomo-candle-ember, .nos-pomo-candle-halo),
+#nos-pomo-float-root .nos-pomo-clock-candle[data-active="false"] :is(.nos-pomo-candle-flame, .nos-pomo-candle-ember, .nos-pomo-candle-halo) {
+  opacity: 0;
+  animation: none;
 }
 
 /* ---------- Action Controls & Segmented Selectors ---------- */
@@ -486,7 +621,7 @@
   flex-wrap: wrap;
   gap: 7px;
 }
-.nos-pomo-btn {
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -494,30 +629,30 @@
   height: 34px;
   padding: 0 13px;
   border-radius: 11px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--edge);
+  background: var(--surface);
   color: var(--text);
-  font: 600 12.5px/1 var(--font-sans, inherit);
+  font: 600 12.5px/1 var(--nos-font, inherit);
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
 }
-.nos-pomo-btn:hover {
-  border-color: color-mix(in srgb, var(--blue) 52%, var(--border));
-  background: color-mix(in srgb, var(--blue) 12%, var(--surface));
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn:hover {
+  border-color: color-mix(in srgb, var(--blue) 52%, var(--edge));
+  background: var(--surface);
 }
-.nos-pomo-btn.primary {
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn.primary {
   background: var(--primary, var(--blue));
   border-color: transparent;
   color: var(--on-primary, #fff);
 }
-.nos-pomo-btn.primary:hover {
-  filter: brightness(1.06);
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn.primary:hover {
+  box-shadow: inset 0 0 0 1px var(--on-primary);
 }
-.nos-pomo-btn.danger {
-  border-color: color-mix(in srgb, var(--danger) 48%, var(--border));
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn.danger {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--edge));
   color: var(--danger);
 }
-.nos-pomo-btn.small {
+:is(#nos-app, #nos-review-shell, #nos-pomo-float-root) .nos-pomo-btn.small {
   height: 29px;
   padding: 0 10px;
   font-size: 12px;
@@ -538,37 +673,46 @@
   justify-content: space-between;
   gap: 8px;
 }
+.nos-pomo-timing { gap: 8px; }
+.nos-pomo-mode-mark { color: var(--blue); font-size: 15px; line-height: 1; }
 .nos-pomo-seg {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
 }
-.nos-pomo-seg button {
-  padding: 7px 6px;
+.nos-pomo-ui-choices { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+:is(#nos-app, #nos-review-shell) .nos-pomo-seg button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 43px;
+  padding: 6px 4px;
   border-radius: 10px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  border: 1px solid var(--edge);
+  background: var(--surface);
   color: var(--text);
-  font: 600 11.5px/1.2 var(--font-sans, inherit);
+  font: 600 12px/1.2 var(--nos-font, inherit);
   cursor: pointer;
   text-align: center;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  white-space: normal;
+  transition: border-color 180ms ease;
 }
-.nos-pomo-seg button small {
-  display: block;
-  font-size: 10px;
+:is(#nos-app, #nos-review-shell) .nos-pomo-mode-choices button small {
+  font-size: 12px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
-  margin-top: 2px;
 }
-.nos-pomo-seg button[aria-pressed="true"] {
+:is(#nos-app, #nos-review-shell) .nos-pomo-seg button:hover { border-color: var(--blue); }
+:is(#nos-app, #nos-review-shell) .nos-pomo-seg button[aria-pressed="true"] {
   border-color: var(--blue);
-  background: color-mix(in srgb, var(--blue) 16%, var(--surface));
+  background: var(--accent-soft);
   color: var(--blue);
+  box-shadow: inset 0 -2px var(--blue);
 }
-.nos-pomo-seg button[aria-pressed="true"] small {
-  color: color-mix(in srgb, var(--blue) 85%, var(--text));
-}
+:is(#nos-app, #nos-review-shell) .nos-pomo-mode-choices button[aria-pressed="true"] small { color: inherit; }
 
 .nos-pomo-custom-grid {
   display: grid;
@@ -588,10 +732,10 @@
   height: 32px;
   padding: 0 9px;
   border-radius: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: var(--text);
-  font: 600 12.5px/1 var(--font-sans, inherit);
+  font: 600 12.5px/1 var(--nos-font, inherit);
 }
 
 .nos-pomo-sound-box {
@@ -600,7 +744,7 @@
   gap: 8px;
   padding: 10px;
   border-radius: 13px;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--edge) 80%, transparent);
   background: color-mix(in srgb, var(--surface) 55%, transparent);
 }
 .nos-pomo-sound-row {
@@ -613,7 +757,7 @@
   height: 30px;
   padding: 0 8px;
   border-radius: 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
@@ -637,7 +781,7 @@
   width: min(390px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   padding: 18px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--edge);
   border-radius: 18px;
   background: var(--surface);
   color: var(--text);
@@ -731,58 +875,42 @@
   height: 15px;
 }
 
-/* ---------- In-Page Draggable Mini-Widget (Ring / Flip when active in WebView) ---------- */
+/* The clock face and its surrounding surface are the move target. */
 .nos-pomo-dock-widget {
   position: fixed;
   z-index: 1220;
-  border-radius: 18px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) var(--glass-card-alpha, 90%), transparent);
-  backdrop-filter: blur(var(--glass-blur, 16px));
+  width: min(208px, calc(100vw / var(--pomo-zoom, 1) - 24px));
+  box-sizing: border-box;
+  overflow: clip;
+  border-radius: 17px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  font: 12px/1.4 var(--nos-font, inherit);
+  box-shadow: var(--panel-shadow), inset 0 1px color-mix(in srgb, var(--blue) 18%, transparent);
+  padding: 9px 10px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
   user-select: none;
+  touch-action: none;
+  cursor: grab;
 }
 .nos-pomo-dock-widget[hidden] { display: none; }
-.nos-pomo-dock-widget[data-corner="bottom-right"] { right: 18px; bottom: 18px; }
-.nos-pomo-dock-widget[data-corner="bottom-left"] { left: 18px; bottom: 18px; }
-.nos-pomo-dock-widget[data-corner="top-right"] { right: 18px; top: 62px; }
-.nos-pomo-dock-widget[data-corner="top-left"] { left: 18px; top: 62px; }
-.nos-pomo-dock-bar {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  cursor: grab;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.nos-pomo-dock-bar:active { cursor: grabbing; }
-.nos-pomo-dock-widget .nos-pomo-clock-ring {
-  width: 114px;
-  height: 114px;
-}
-.nos-pomo-dock-widget .nos-pomo-clock-ring svg {
-  width: 114px;
-  height: 114px;
-}
-.nos-pomo-dock-widget .nos-pomo-ring-center .pomo-digits {
-  font-size: 22px;
-}
-.nos-pomo-dock-widget .nos-pomo-flip-card {
-  min-width: 54px;
-  height: 58px;
-}
-.nos-pomo-dock-widget .nos-pomo-flip-card span {
-  font-size: 26px;
-}
+.nos-pomo-dock-widget:active { cursor: grabbing; }
+.nos-pomo-dock-widget[data-corner="bottom-right"] { right: 14px; bottom: 14px; }
+.nos-pomo-dock-widget[data-corner="bottom-left"] { left: 14px; bottom: 14px; }
+.nos-pomo-dock-widget[data-corner="top-right"] { right: 14px; top: 62px; }
+.nos-pomo-dock-widget[data-corner="top-left"] { left: 14px; top: 62px; }
+.nos-pomo-dock-widget[data-corner][data-positioned] { inset: var(--pomo-dock-y) auto auto var(--pomo-dock-x); }
+.nos-pomo-dock-widget .nos-pomo-widget-head { width: 100%; color: var(--muted); font-size: 11.5px; }
+.nos-pomo-dock-widget .nos-pomo-clock-pill { padding: 3px 12px; }
+.nos-pomo-dock-widget .nos-pomo-clock-pill .pomo-digits { font-size: 23px; }
+.nos-pomo-dock-widget .nos-pomo-clock-ring,
+.nos-pomo-dock-widget .nos-pomo-clock-ring svg { width: 106px; height: 106px; }
+.nos-pomo-dock-widget .nos-pomo-ring-center .pomo-digits { font-size: 22px; }
+.nos-pomo-dock-widget .nos-pomo-flip-card { min-width: 52px; height: 54px; }
+.nos-pomo-dock-widget .nos-pomo-flip-card span { font-size: 25px; }
 
 /* ---------- Break Zen Fullscreen Overlay (Opt-in calm eye-rest screen) ---------- */
 .nos-pomo-zen-overlay {
@@ -800,7 +928,7 @@
 .nos-pomo-zen-card {
   width: min(440px, 100%);
   border-radius: 26px;
-  border: 1px solid color-mix(in srgb, var(--success) 42%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--success) 42%, var(--edge));
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   padding: 28px 24px;
   text-align: center;
@@ -829,88 +957,111 @@
   line-height: 1;
 }
 
-/* ---------- Dedicated Floating Window (ankios-pomodoro.html) ---------- */
-body.nos-pomo-float-body {
+/* Anki supplies the surrounding document in the detached WebView. */
+:root:has(> body > #nos-pomo-float-root),
+body:has(> #nos-pomo-float-root) {
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
-  background: transparent;
   overflow: hidden;
-  font-family: var(--font-sans, "Segoe UI", system-ui, sans-serif);
+  background: transparent;
 }
 #nos-pomo-float-root {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   box-sizing: border-box;
-  border-radius: 18px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) var(--glass-card-alpha, 92%), transparent);
+  overflow: clip;
+  border-radius: 21px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
   color: var(--text);
+  font: 13px/1.35 var(--nos-font, inherit);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 10px;
+  gap: 5px;
+  padding: 9px 10px;
+  cursor: grab;
   user-select: none;
 }
+#nos-pomo-float-root:active { cursor: grabbing; }
 #nos-pomo-float-root[data-ui-mode="pill"],
 #nos-pomo-float-root[data-minimized="true"] {
   flex-direction: row;
   align-items: center;
-  padding: 6px 10px;
-  gap: 8px;
+  padding: 6px 9px;
   border-radius: 16px;
 }
-#nos-pomo-float-root[data-ui-mode="ambient"]:not([data-minimized="true"]) {
-  padding: 4px 10px;
-  justify-content: center;
-  border-radius: 14px;
+.nos-pomo-float-readout { min-width: 0; flex: 1; display: grid; }
+.nos-pomo-float-readout strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.nos-pomo-float-readout small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nos-pomo-float-face { flex: 1; min-height: 0; display: grid; place-items: center; }
+#nos-pomo-float-root[data-phase="study"] .nos-pomo-chip-dot { background: var(--blue); }
+#nos-pomo-float-root[data-phase="break"] .nos-pomo-chip-dot { background: var(--success); }
+:is(#nos-app, #nos-review-shell) .nos-pomo-widget-tools .nos-pomo-icon-btn,
+#nos-pomo-float-root .nos-pomo-icon-btn { width: 26px; height: 26px; }
+.nos-pomo-main-controls { justify-content: flex-start; }
+.nos-pomo-main-controls .primary { flex: 1; }
+.nos-pomo-detail {
+  min-width: 0;
+  border-top: 1px solid var(--edge);
+  padding: 6px 0 0;
 }
-.nos-pomo-float-drag {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  cursor: move;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
+.nos-pomo-detail summary {
+  padding-block: 5px;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--text);
 }
-.nos-pomo-float-drag .pomo-float-btns {
-  display: inline-flex;
+.nos-pomo-detail .nos-pomo-toggles { padding: 6px 0 2px; }
+.nos-pomo-hint { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.nos-pomo-color-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 5px 0 8px;
+}
+.nos-pomo-color {
+  min-width: 0;
+  display: grid;
   gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
 }
+.nos-pomo-color input[type="color"] {
+  width: 100%;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.nos-pomo-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.nos-pomo-color input::-webkit-color-swatch { border: 0; border-radius: 4px; }
+.nos-pomo-field input, .nos-pomo-sound-row select, .nos-pomo-vol-row input { min-width: 0; }
+.nos-pomo-detail .nos-pomo-btn:disabled { opacity: .45; cursor: default; }
 
-/* ---------- Lite / No-blur / Reduced-motion compliance ---------- */
-.lite-mode .nos-pomo-popover,
-.lite-mode .nos-pomo-dock-widget,
-.lite-mode .nos-pomo-banner,
-.lite-mode .nos-pomo-ambient-peek,
-.lite-mode .nos-pomo-zen-overlay,
-.no-blur .nos-pomo-popover,
-.no-blur .nos-pomo-dock-widget,
-.no-blur .nos-pomo-banner,
-.no-blur .nos-pomo-ambient-peek,
-.no-blur .nos-pomo-zen-overlay {
-  backdrop-filter: none !important;
-  background: var(--surface) !important;
+:is(.nos-pomo-popover, .nos-pomo-dock-widget, .nos-pomo-trim, #nos-pomo-float-root) :focus-visible,
+.nos-pomo-dock-widget:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
-.no-motion *,
-.reduce-motion *,
-[data-animations="off"] * {
-  transition-duration: 0.01ms !important;
+:is(.lite-mode,.no-blur) .nos-pomo-zen-overlay { backdrop-filter: none; }
+[data-pomo-motion="off"] :is(.pomo-ring-fill,.ring-fg,.nos-pomo-btn,.nos-pomo-icon-btn,.nos-pomo-seg button,
+  .nos-pomo-candle-wax,.nos-pomo-frame-fill,.nos-pomo-frame-flight),
+.nos-pomo-chip[data-pomo-motion="off"] {
+  transition: none !important;
 }
-
-@media (max-width: 640px) {
-  .nos-pomo-popover {
-    right: 10px;
-    left: 10px;
-    width: auto;
-    top: 52px;
-  }
-  .nos-pomo-chip-phase {
-    display: none;
-  }
-  .nos-pomo-dock-widget {
-    right: 10px !important;
-    bottom: 72px !important;
-  }
+[data-pomo-motion="off"] :is(.nos-pomo-candle-flame,.nos-pomo-candle-ember,.nos-pomo-candle-halo,.nos-pomo-sticker) {
+  animation: none;
+}
+@media (max-width: 500px) {
+  .nos-pomo-chip-phase { display: none; }
+  .nos-pomo-popover { padding: 12px; }
+  .nos-pomo-mode-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nos-pomo-ui-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nos-pomo-dock-widget[data-corner^="bottom"]:not([data-positioned]) { bottom: 79px; }
+  #nos-review-shell .nos-pomo-dock-widget[data-corner^="bottom"]:not([data-positioned]) { bottom: 12px; }
 }

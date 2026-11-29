@@ -483,7 +483,7 @@ def settings() -> dict[str, Any]:
     lang_pref = cleaned.get("language", LANGUAGE_AUTO)
     effective_lang = resolve_system_language(anki_locale) if lang_pref == LANGUAGE_AUTO else lang_pref
     return {"goal": 200, "custom_greeting": "", "update_notice_muted": False,
-            "custom_ui_presets": [], "custom_ui_active": "", **THEME_DEFAULTS,
+            "custom_ui_presets": [], "custom_ui_active": "", "custom_ui_tour_seen": False, **THEME_DEFAULTS,
             "activity_collapsed": False, "launchpad_collapsed": False, "library_collapsed": False, "sidebar_collapsed": False,
             "welcome_dismissed": False,
             "favorites": [], "colors": {}, "resources": [], "view": "list",
@@ -501,7 +501,7 @@ def settings() -> dict[str, Any]:
             "image_frames": valid_image_frames(profile.get("image_frames")),
             "theme_overrides": cleaned.get("theme_overrides", {}),
             **{key: cleaned.get(key, THEME_DEFAULTS[key])
-               for key in ("surface_style", "motion_preset", "motion_duration")},
+               for key in ("surface_style", "motion_preset", "motion_duration", "reviewer_motion")},
             "text_color": cleaned.get("text_color", "auto"),
             "custom_text_color": cleaned.get("custom_text_color", THEME_DEFAULTS["custom_text_color"]),
             "rating_colors": cleaned.get("rating_colors", "auto"),
@@ -523,6 +523,7 @@ def settings() -> dict[str, Any]:
             "custom_ui_presets": cleaned.get("custom_ui_presets", []),
             "custom_ui_active": cleaned.get("custom_ui_active", "")
             if cleaned.get("custom_ui_active", "") in {p["id"] for p in cleaned.get("custom_ui_presets", [])} else "",
+            "custom_ui_tour_seen": cleaned.get("custom_ui_tour_seen", False),
             "whats_new_seen_version": profile.get("whats_new_seen_version", "")
             if isinstance(profile.get("whats_new_seen_version"), str) else "",
             "custom_greeting": re.sub(r"[\x00-\x1f\x7f]+", " ", profile.get("custom_greeting", "")).strip()[:120]
@@ -1202,9 +1203,9 @@ def _stats_graphs(
     if deck_id is not None and deck_id != "":
         try:
             clean_deck_id = _deck_id(deck_id)
-        except Exception as error:
-            send("graphs_error", str(error))
-            return
+        except Exception:
+            # If a previously viewed deck was deleted or renamed, gracefully fall back to Anki's current deck.
+            clean_deck_id = None
     _stats_request_serial += 1
     token = (_generation, mw.pm.name, _stats_request_serial)
     revision = _data_revision
@@ -1401,6 +1402,8 @@ def _replace_content(content: Any, context: Any) -> None:
         content.css.append(f"{base}/layouts.css")
         content.css.append(f"{base}/custom-ui.css")
         content.js.append(f"{base}/custom-ui.js")
+        content.css.append(f"{base}/custom-ui-tour.css")
+        content.js.append(f"{base}/custom-ui-tour.js")
 
 
 
@@ -1771,13 +1774,15 @@ def bridge(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool,
         elif action == "back":
             mw.moveToState("deckBrowser")
         elif action == "snapshot":
-            global _snapshot_requested
+            global _snapshot_requested, _prefetched_snapshot, _dashboard_tree, _dashboard_tree_rev
             _snapshot_requested = True
             if command.get('force') is True:
-                global _prefetched_snapshot
                 _prefetched_snapshot = None
+                _dashboard_tree = None
+                _dashboard_tree_rev = -1
                 _data_revision += 1
                 _review_changes_only = False
+                clear_snapshot_cache()
             refresh()
         elif action == "study_support":
             _study_support(command.get("force") is True)

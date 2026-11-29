@@ -19,7 +19,8 @@ from uuid import uuid4
 from .media_store import profile_dir
 
 MODES = ("classic", "long", "custom", "stopwatch")
-UI_MODES = ("pill", "ring", "flip", "ambient")
+UI_MODES = ("pill", "ring", "flip", "candle", "frame")
+COLOR_ROLES = ("surface", "text", "study", "break")
 PHASES = ("study", "break")
 SOUNDS = ("afterstudy", "afterrest", "custom", "none")
 CORNERS = ("top-right", "top-left", "bottom-right", "bottom-left")
@@ -47,6 +48,8 @@ POMODORO_DEFAULTS: dict[str, Any] = {
     "custom_study_sound": None,
     "custom_break_sound": None,
     "widget_corner": "bottom-right",
+    "widget_position": None,
+    "colors": {},
 }
 
 
@@ -72,7 +75,7 @@ def _clean_sound_entry(raw: Any) -> dict[str, Any] | None:
 
 def clean_pomodoro_settings(raw: Any) -> dict[str, Any]:
     """Validate and normalize profile Pomodoro settings at all persistence boundaries."""
-    base = dict(POMODORO_DEFAULTS)
+    base = {**POMODORO_DEFAULTS, "colors": {}}
     if not isinstance(raw, dict):
         return base
     if raw.get("mode") in MODES:
@@ -81,6 +84,17 @@ def clean_pomodoro_settings(raw: Any) -> dict[str, Any]:
         base["ui_mode"] = raw["ui_mode"]
     if raw.get("widget_corner") in CORNERS:
         base["widget_corner"] = raw["widget_corner"]
+    position = raw.get("widget_position")
+    if isinstance(position, dict) and all(
+        type(position.get(axis)) is int and 0 <= position[axis] <= 1000 for axis in ("x", "y")
+    ):
+        base["widget_position"] = {axis: position[axis] for axis in ("x", "y")}
+    colors = raw.get("colors")
+    if isinstance(colors, dict):
+        base["colors"] = {
+            role: color.lower() for role in COLOR_ROLES
+            if isinstance(color := colors.get(role), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color)
+        }
     for key, lo, hi in (
         ("study_minutes", 1, 180),
         ("break_minutes", 1, 60),

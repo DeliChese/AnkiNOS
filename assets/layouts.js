@@ -22,17 +22,18 @@
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const desktop = matchMedia('(min-width: 721px)');
   const motionOff = () => app.classList.contains('reduce-motion') || app.classList.contains('lite-mode') ||
-    (app.dataset.animations !== 'on' && reducedMotion.matches);
+    app.dataset.animations === 'off' || (app.dataset.animations !== 'on' && reducedMotion.matches);
   const thumb = id => `<span class="nos-lthumb" data-l="${id}" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>`;
 
   const spotlight = app.querySelector('.nos-spotlight');
   const rail = app.querySelector('.rail');
   const railMain = rail.querySelector('.rail-main');
   const railBottom = rail.querySelector('.rail-bottom');
-  const topbarActions = app.querySelector('.topbar-actions');
-  const topbarDivider = topbarActions?.querySelector('.topbar-divider') || null;
   const elasticPath = rail.querySelector('.rail-elastic-path');
-  const getDockItems = () => Array.from(rail.querySelectorAll('.brand, .rail-main > button, .rail-bottom > button'));
+  const shown = node => !node.hidden && !node.hasAttribute('data-cui-hidden');
+  const magnifiable = node => shown(node) && !node.hasAttribute('data-cui-hover');
+  const getDockItems = () => Array.from(rail.querySelectorAll('.brand, .rail-main > button, .rail-bottom > button'))
+    .filter(node => magnifiable(node) && !(node.classList.contains('brand') && app.hasAttribute('data-cui-nav-no-brand')));
   let dockItems = getDockItems();
 
   // 4-Edge hidden macOS docks (active only in data-layout="edges" on desktop).
@@ -55,15 +56,23 @@
   const layoutBtn = $('layout-toggle');
   const fullscreenBtn = $('fullscreen-toggle');
   const profileBtn = $('profile-toggle');
-  let edgesMounted = false;
+  const peekBtn = $('edge-peek-toggle');
+  // Keep the original slots so custom buttons and the native controls can coexist.
+  const originalSlots = new Map();
+  for (const node of [notebookBtn, launcherBtn, appearanceBtn, prefsBtn, layoutBtn, fullscreenBtn, profileBtn]) {
+    const slot = document.createComment('');
+    originalSlots.set(node, slot);
+    node.before(slot);
+  }
+  let edgeNavMounted = false;
+  let edgeTopbarMounted = false;
   let openEdge = null;
   let edgeCloseTimer = 0;
 
   function getEdgeItems(edge) {
     const dock = edgeDocks[edge];
     if (!dock) return [];
-    if (edge === 'bottom') return Array.from(railMain.querySelectorAll(':scope > button'));
-    return Array.from(dock.querySelectorAll(':scope > button'));
+    return Array.from((edge === 'bottom' ? railMain : dock).querySelectorAll(':scope > button')).filter(magnifiable);
   }
 
   function closeEdgeDock(immediate = false) {
@@ -78,7 +87,7 @@
   }
 
   function openEdgeDock(edge) {
-    if (!edge || !edgeDocks[edge]) return;
+    if (!edgeHandles[edge] || edgeHandles[edge].hidden) return;
     if (edgeCloseTimer) { clearTimeout(edgeCloseTimer); edgeCloseTimer = 0; }
     if (openEdge && openEdge !== edge) {
       edgeDocks[openEdge]?.classList.remove('is-open');
@@ -91,7 +100,7 @@
   }
 
   function scheduleEdgeClose(edge) {
-    if (edgeCloseTimer) clearTimeout(edgeCloseTimer);
+    if (edgeCloseTimer) return;
     edgeCloseTimer = setTimeout(() => {
       edgeCloseTimer = 0;
       if (openEdge === edge && !isEdgePinned(edge)) closeEdgeDock(false);
@@ -107,50 +116,50 @@
   }
 
   function syncEdgeDocks() {
-    const shouldMount = current() === 'edges' && desktop.matches && !app.dataset.cuiNavPlacement;
-    for (const edge of ['top', 'left', 'right']) {
-      if (edgeDocks[edge]) edgeDocks[edge].hidden = !shouldMount;
-    }
-    for (const edge of ['top', 'bottom', 'left', 'right']) {
-      if (edgeHandles[edge]) edgeHandles[edge].hidden = !shouldMount;
-    }
-    if (shouldMount && !edgesMounted) {
-      // Distribute real controls cleanly across the 4 docks (strictly <= 4 per dock).
-      if (fullscreenBtn && edgeDocks.top) {
-        const peekBtn = $('edge-peek-toggle');
-        edgeDocks.top.insertBefore(fullscreenBtn, peekBtn || null);
+    const edges = current() === 'edges' && desktop.matches;
+    const mountNav = edges && !app.hasAttribute('data-cui-nav-placement');
+    const mountTopbar = edges && !app.hasAttribute('data-cui-topbar');
+    if (mountNav !== edgeNavMounted || mountTopbar !== edgeTopbarMounted) closeEdgeDock(true);
+    if (mountNav !== edgeNavMounted) {
+      if (mountNav) {
+        edgeDocks.left.prepend(notebookBtn);
+        edgeDocks.left.append(launcherBtn);
+        edgeDocks.right.append(appearanceBtn, prefsBtn);
+      } else {
+        for (const node of [notebookBtn, launcherBtn, appearanceBtn, prefsBtn]) originalSlots.get(node).after(node);
       }
-      if (notebookBtn && edgeDocks.left) edgeDocks.left.prepend(notebookBtn);
-      if (launcherBtn && edgeDocks.left) edgeDocks.left.append(launcherBtn);
-      if (profileBtn && edgeDocks.right) edgeDocks.right.prepend(profileBtn);
-      if (layoutBtn && edgeDocks.right) edgeDocks.right.insertBefore(layoutBtn, profileBtn?.nextSibling || null);
-      edgeDocks.right.append(appearanceBtn);
-      if (prefsBtn && edgeDocks.right) edgeDocks.right.append(prefsBtn);
-      edgesMounted = true;
-      closeEdgeDock(true);
-    } else if (!shouldMount && edgesMounted) {
-      closeEdgeDock(true);
-      if (notebookBtn && railMain) railMain.append(notebookBtn);
-      if (prefsBtn && railBottom) railBottom.prepend(prefsBtn);
-      railMain.append(appearanceBtn);
-      if (launcherBtn && railBottom) railBottom.append(launcherBtn);
-      if (topbarActions) {
-        const guideBtn = $('guide-toggle');
-        if (layoutBtn) topbarActions.insertBefore(layoutBtn, topbarDivider || null);
-        if (fullscreenBtn) topbarActions.insertBefore(fullscreenBtn, topbarDivider || null);
-        if (guideBtn && layoutBtn) topbarActions.insertBefore(guideBtn, layoutBtn);
-        if (profileBtn) topbarActions.append(profileBtn);
+      edgeNavMounted = mountNav;
+    }
+    if (mountTopbar !== edgeTopbarMounted) {
+      if (mountTopbar) {
+        edgeDocks.top.insertBefore(fullscreenBtn, peekBtn);
+        edgeDocks.right.prepend(profileBtn, layoutBtn);
+      } else {
+        for (const node of [fullscreenBtn, profileBtn, layoutBtn]) originalSlots.get(node).after(node);
       }
+      edgeTopbarMounted = mountTopbar;
+    }
+    for (const [edge, visible] of Object.entries({
+      top: mountNav || mountTopbar, bottom: mountNav, left: mountNav, right: mountNav || mountTopbar,
+    })) {
+      edgeHandles[edge].hidden = !visible;
+      if (edge !== 'bottom') edgeDocks[edge].hidden = !visible;
+    }
+    if (!mountNav && !mountTopbar && app.dataset.edgesPeek) {
       delete app.dataset.edgesPeek;
-      const peekBtn = $('edge-peek-toggle');
-      if (peekBtn) peekBtn.setAttribute('aria-pressed', 'false');
-      edgesMounted = false;
+      peekBtn.setAttribute('aria-pressed', 'false');
     }
-    dockItems = getDockItems();
-    dockCur.length = dockItems.length;
-    dockTarget.length = dockItems.length;
-    for (let i = 0; i < dockItems.length; i++) { dockCur[i] = 1; dockTarget[i] = 1; }
-    dockRestCenters = null;
+    updateDockItems();
+  }
+
+  function updateDockItems() {
+    const items = getDockItems();
+    if (items.length === dockItems.length && items.every((node, i) => node === dockItems[i])) return;
+    clearDockImmediately();
+    dockItems = items;
+    dockCur.length = dockTarget.length = items.length;
+    dockCur.fill(1);
+    dockTarget.fill(1);
   }
 
   const menu = $('layout-menu');
@@ -184,23 +193,36 @@
 
   let enterTimer;
   function enter() {
+    const restarting = app.classList.contains('nos-entering');
+    stopEntering();
     if (motionOff()) return;
-    const targets = [rail, app.querySelector('.topbar'), app.querySelector('.greeting > div'), app.querySelector('.daily-goal'),
-      $('study-launchpad'), $('activity-panel'), app.querySelector('.workspace-footer')].filter(Boolean);
-    targets.forEach((node, index) => { node.style.setProperty('--i', String(index)); node.setAttribute('data-enter', ''); });
-    if (app.classList.contains('nos-entering')) {
-      app.classList.remove('nos-entering');
-      void app.offsetWidth;
-    }
+    if (restarting) void app.offsetWidth;
+    const targets = [
+      edgeNavMounted ? null : rail, app.querySelector('.topbar'), $('greeting-card'), $('goal-card'),
+      $('study-launchpad'), $('activity-panel'), app.querySelector('.workspace-footer'), $('daily-page'), $('stats-page'),
+    ].filter(node => node?.getClientRects().length);
+    targets.forEach((node, index) => {
+      node.style.setProperty('--nos-enter-order', String(index));
+      node.setAttribute('data-enter', '');
+    });
     app.classList.add('nos-entering');
-    clearTimeout(enterTimer);
-    enterTimer = setTimeout(() => app.classList.remove('nos-entering'), 1600);
+    enterTimer = setTimeout(stopEntering, 1600);
   }
 
-  let switchGuardTimer = 0;
+  function stopEntering() {
+    clearTimeout(enterTimer);
+    app.classList.remove('nos-entering');
+    for (const node of app.querySelectorAll('[data-enter]')) {
+      node.removeAttribute('data-enter');
+      node.style.removeProperty('--nos-enter-order');
+    }
+  }
+
   function beginLayoutSwap() {
+    stopEntering();
     app.classList.add('nos-layout-switching');
-    rail.classList.remove('nos-rail-kb', 'is-open');
+    closeEdgeDock(true);
+    rail.classList.remove('nos-rail-kb');
     for (const popupId of ['profile-panel', 'launcher']) {
       const p = $(popupId);
       if (p && !p.hidden) p.hidden = true;
@@ -208,79 +230,86 @@
     $('profile-toggle')?.setAttribute('aria-expanded', 'false');
     $('launcher-toggle')?.setAttribute('aria-expanded', 'false');
     resetPointerEffects();
-    clearTimeout(switchGuardTimer);
-    switchGuardTimer = setTimeout(() => {
-      app.classList.remove('nos-layout-switching');
-    }, 80);
   }
 
+  let lastLayout = current();
   function changed() {
+    const layout = current();
+    const directLayoutChange = !activeSwap && layout !== lastLayout;
+    lastLayout = layout;
+    if (directLayoutChange) app.classList.add('nos-layout-switching');
     syncEdgeDocks();
     syncMenu();
     resetPointerEffects();
+    if (directLayoutChange) {
+      // A direct settings update must not animate the previous sidebar into a closed Edge dock.
+      void app.offsetWidth;
+      app.classList.remove('nos-layout-switching');
+    }
     if (!menu.hidden) positionMenu();
-    if (motionOff()) transition?.skipTransition();
+    if (motionOff()) {
+      activeSwap?.transition?.skipTransition();
+      stopEntering();
+    }
   }
 
-  let transition = null;
-  let pendingLayout = null;
+  let activeSwap = null;
 
-  function choose(id, commit) {
+  function finishSwap(swap) {
+    if (activeSwap !== swap) return;
+    activeSwap = null;
+    app.classList.remove('nos-vt', 'nos-layout-switching');
+    document.documentElement.classList.remove('nos-layout-transition');
+  }
+
+  function choose(id, commit, force = false) {
     const next = LAYOUTS.find(layout => layout.id === id);
-    const activeId = pendingLayout?.id ?? current();
-    if (!next || id === activeId) return;
-    if (transition) {
-      pendingLayout = null;
-      try { transition.skipTransition(); } catch {}
-      transition = null;
-      app.classList.remove('nos-vt');
-    }
-    const involvesEdges = activeId === 'edges' || id === 'edges';
-    if (motionOff() || involvesEdges || typeof document.startViewTransition !== 'function') {
-      beginLayoutSwap();
+    if (!next || (!force && id === (activeSwap?.id ?? current()))) return;
+    activeSwap?.transition?.skipTransition();
+    if (activeSwap) finishSwap(activeSwap);
+    const swap = {id};
+    activeSwap = swap;
+    beginLayoutSwap();
+    // Edge docks have their own entrance. Snapshot morphing would flatten their reparented controls.
+    if (motionOff() || current() === 'edges' || id === 'edges' || typeof document.startViewTransition !== 'function') {
       commit(next);
+      // Resolve layout once with the structural transitions turned off.
       void app.offsetWidth;
-      requestAnimationFrame(() => {
-        app.classList.remove('nos-layout-switching');
-        enter();
-      });
+      finishSwap(swap);
+      enter();
       return;
     }
-    beginLayoutSwap();
-    pendingLayout = next;
     app.classList.add('nos-vt');
-    const activeTransition = document.startViewTransition(() => {
-      if (pendingLayout !== next) return;
-      pendingLayout = null;
-      commit(next);
+    document.documentElement.classList.add('nos-layout-transition');
+    const transition = document.startViewTransition(() => {
+      if (activeSwap === swap) commit(next);
     });
-    transition = activeTransition;
-    const finish = () => {
-      if (transition === activeTransition) {
-        transition = null;
-        pendingLayout = null;
-      }
-      app.classList.remove('nos-vt', 'nos-layout-switching');
-    };
-    activeTransition.ready.catch(() => {});
-    activeTransition.finished.then(finish, finish);
+    swap.transition = transition;
+    transition.ready.then(() => {
+      if (activeSwap === swap) app.classList.remove('nos-layout-switching');
+    }, () => {});
+    transition.finished.then(() => finishSwap(swap), () => finishSwap(swap));
   }
 
   function cycle(commit) {
-    const index = ids.indexOf(pendingLayout?.id ?? current());
+    const index = ids.indexOf(activeSwap?.id ?? current());
     choose(ids[(index + 1) % ids.length], commit);
   }
 
+  let menuAnchor = toggle;
   function positionMenu() {
     const zoom = Number(app.style.zoom) || 1;
     const viewportWidth = innerWidth / zoom;
     const viewportHeight = innerHeight / zoom;
-    const rect = toggle.getBoundingClientRect();
+    const anchor = menuAnchor?.getClientRects().length ? menuAnchor : toggle;
+    const rect = anchor.getBoundingClientRect();
     const width = Math.min(340, viewportWidth - 24);
     menu.style.width = `${width}px`;
     menu.style.maxHeight = `${viewportHeight - 24}px`;
-    const isRightVertical = (current() === 'zen' || current() === 'edges') && desktop.matches;
-    const preferredLeft = isRightVertical ? (rect.left / zoom - width - 12) : (rect.right / zoom - width);
+    const isRightVertical = anchor === toggle && !app.hasAttribute('data-cui-topbar') &&
+      (current() === 'zen' || current() === 'edges') && desktop.matches;
+    const preferredLeft = !rect.width ? viewportWidth - width - 12 :
+      isRightVertical ? (rect.left / zoom - width - 12) : (rect.right / zoom - width);
     const preferredTop = isRightVertical ? Math.max(12, rect.top / zoom - 24) : (rect.bottom / zoom + 10);
     const left = Math.max(12, Math.min(viewportWidth - width - 12, preferredLeft));
     const top = Math.max(12, Math.min(preferredTop, viewportHeight - menu.offsetHeight - 12));
@@ -288,19 +317,21 @@
     menu.style.top = `${top}px`;
   }
 
-  function focusMenu() {
-    if (current() === 'edges' && desktop.matches) openEdgeDock('right');
+  function focusMenu(anchor = toggle) {
+    menuAnchor = anchor;
+    if (edgeDocks.right.contains(anchor)) openEdgeDock('right');
     positionMenu();
     menuItems[ids.indexOf(current())].focus();
   }
 
   menu.addEventListener('keydown', event => {
-    const index = menuItems.indexOf(document.activeElement);
-    const count = menuItems.length;
+    const items = [...menuItems, ...menu.querySelectorAll('.nos-layout-custom-section button')];
+    const index = items.indexOf(document.activeElement);
+    const count = items.length;
     const next = {ArrowDown: (index + 1) % count, ArrowUp: (index - 1 + count) % count, Home: 0, End: count - 1}[event.key];
     if (typeof next !== 'number') return;
     event.preventDefault();
-    menuItems[next].focus();
+    items[next].focus();
   });
 
   // Elastic SVG edge wave for Aurora floating sidebar.
@@ -314,7 +345,8 @@
     if (elasticPath) elasticPath.setAttribute('d', 'M0,0 L0,500 Q0,250 0,0 Z');
   }
   function pulseElasticSidebar(opening) {
-    if (!elasticPath || !desktop.matches || current() !== 'aurora' || motionOff()) {
+    if (!elasticPath || !desktop.matches || current() !== 'aurora' || motionOff() ||
+        app.hasAttribute('data-cui-nav-placement') || rail.hasAttribute('data-cui-hover')) {
       resetElasticPath();
       return;
     }
@@ -347,7 +379,7 @@
 
   function clearEdgeMagnify(edge) {
     if (edgeSpring.frame) { cancelAnimationFrame(edgeSpring.frame); edgeSpring.frame = 0; }
-    const items = edge ? getEdgeItems(edge) : edgeSpring.items;
+    const items = !edge || edgeSpring.edge === edge ? edgeSpring.items : getEdgeItems(edge);
     for (const node of items) node.style.removeProperty('--mag');
     if (!edge || edgeSpring.edge === edge) {
       edgeSpring.edge = null;
@@ -413,7 +445,7 @@
   function updateEdgeMagnify(edge) {
     if (motionOff() || !edge || current() !== 'edges' || !desktop.matches) return;
     const dock = edgeDocks[edge];
-    if (!dock || !dock.classList.contains('is-open')) return;
+    if (!dock?.classList.contains('is-open') || dock.hasAttribute('data-cui-hover')) return;
     const vertical = edge === 'left' || edge === 'right';
     const box = dock.getBoundingClientRect();
     const near = pointerX >= box.left - 44 && pointerX <= box.right + 44 &&
@@ -423,7 +455,8 @@
       return;
     }
     const items = getEdgeItems(edge);
-    if (edgeSpring.edge !== edge || edgeSpring.items.length !== items.length) {
+    if (edgeSpring.edge !== edge || edgeSpring.items.length !== items.length ||
+        items.some((node, index) => node !== edgeSpring.items[index])) {
       clearEdgeMagnify(edgeSpring.edge);
       edgeSpring.edge = edge;
       edgeSpring.items = items;
@@ -546,7 +579,7 @@
     else if (pointerY >= innerHeight - edgePad && pointerX > cornerPad && pointerX < innerWidth - cornerPad) targetEdge = 'bottom';
     else if (pointerX <= edgePad && pointerY > cornerPad && pointerY < innerHeight - cornerPad) targetEdge = 'left';
     else if (pointerX >= innerWidth - edgePad && pointerY > cornerPad && pointerY < innerHeight - cornerPad) targetEdge = 'right';
-    if (targetEdge) {
+    if (targetEdge && !edgeHandles[targetEdge].hidden) {
       openEdgeDock(targetEdge);
       updateEdgeMagnify(targetEdge);
     } else if (openEdge && !isEdgePinned(openEdge)) {
@@ -562,7 +595,8 @@
       detectEdgeHover();
     }
     if (motionOff()) return;
-    if (desktop.matches && layout === 'dock') {
+    if (desktop.matches && layout === 'dock' && !app.hasAttribute('data-cui-nav-placement') &&
+        !rail.hasAttribute('data-cui-hover')) {
       const box = rail.getBoundingClientRect();
       const near = pointerY > box.top - 76 && pointerY <= box.bottom + 24 && pointerX > box.left - 88 && pointerX < box.right + 88;
       if (near) {
@@ -584,12 +618,15 @@
         settleDockSmoothly();
       }
     }
-    if (layout !== 'zen' && layout !== 'edges' && app.dataset.theme !== 'oled' && app.dataset.customBackground !== 'true') {
+    const scene = app.dataset.cuiScene || 'layout';
+    if (app.dataset.theme !== 'oled' && (scene === 'spotlight' ||
+        (scene === 'layout' && layout !== 'zen' && layout !== 'edges' && app.dataset.customBackground !== 'true'))) {
       const zoom = Number(app.style.zoom) || 1;
       spotlight.style.transform = `translate3d(${pointerX / zoom}px,${pointerY / zoom}px,0)`;
       app.classList.add('nos-spot-on');
-    }
-    const tiltNode = (layout === 'sidebar' || layout === 'edges') ? null : pointerTarget?.closest('.daily-goal,#nos-app[data-layout="bento"] .greeting > div');
+    } else app.classList.remove('nos-spot-on');
+    const tiltNode = (layout === 'sidebar' || layout === 'edges') ? null :
+      pointerTarget?.closest('.daily-goal:not([data-cui-hover]),#nos-app[data-layout="bento"] #greeting-card:not([data-cui-hover])');
     if (tilted && tilted !== tiltNode) { tilted.style.removeProperty('transform'); tilted = null; }
     if (tiltNode) {
       const box = tiltNode.getBoundingClientRect();
@@ -651,15 +688,17 @@
     if (!menu.hidden) positionMenu();
   }, {passive: true});
 
+  const dockBounceTimers = new WeakMap();
   app.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || motionOff()) return;
+    if (event.button !== 0 || motionOff() || event.target.closest('[data-cui-hover]')) return;
     if ((current() === 'dock' || current() === 'edges') && desktop.matches) {
       const dockBtn = event.target.closest('.rail :is(.brand,.rail-button,.launcher-button), .nos-edge-dock > button');
       if (dockBtn && !dockBtn.disabled) {
+        clearTimeout(dockBounceTimers.get(dockBtn));
         dockBtn.classList.remove('nos-dock-bouncing');
         void dockBtn.offsetWidth;
         dockBtn.classList.add('nos-dock-bouncing');
-        setTimeout(() => dockBtn.classList.remove('nos-dock-bouncing'), 450);
+        dockBounceTimers.set(dockBtn, setTimeout(() => dockBtn.classList.remove('nos-dock-bouncing'), 450));
         return;
       }
     }
@@ -678,5 +717,8 @@
 
   syncEdgeDocks();
   syncMenu();
-  window.NOSLayout = {LAYOUTS, normalize, current, choose, cycle, sync, changed, enter, focusMenu, positionMenu, openEdgeDock, closeEdgeDock};
+  window.NOSLayout = {
+    LAYOUTS, normalize, current, choose, cycle, sync, changed, enter, motionOff,
+    focusMenu, positionMenu, openEdgeDock, closeEdgeDock, updateDockItems,
+  };
 })();

@@ -157,6 +157,8 @@ class PomodoroStoreTests(unittest.TestCase):
         self.assertEqual(clean["sound_volume"], 80)
 
     def test_removed_presets_and_existing_audio_migrate(self):
+        for old in ("ambient", "zen"):
+            self.assertEqual(pomo.clean_pomodoro_settings({"ui_mode": old})["ui_mode"], "pill")
         for old in ("zen", "chime", "digital", "wood"):
             with self.subTest(old=old):
                 cfg = pomo.clean_pomodoro_settings({"sound_study_end": old, "sound_break_end": old})
@@ -175,6 +177,17 @@ class PomodoroStoreTests(unittest.TestCase):
         })
         self.assertEqual(cfg["custom_study_sound"], {**legacy, "start_ms": 0, "duration_ms": 15000})
         self.assertEqual(cfg["custom_break_sound"], cfg["custom_study_sound"])
+
+    def test_candle_colors_and_widget_position_are_validated(self):
+        cfg = pomo.clean_pomodoro_settings({
+            "ui_mode": "candle", "widget_position": {"x": 245, "y": 900, "z": 4},
+            "colors": {"surface": "#F8FAFF", "study": "#224499", "text": "red", "custom": "#112233"},
+        })
+        self.assertEqual(cfg["ui_mode"], "candle")
+        self.assertEqual(cfg["widget_position"], {"x": 245, "y": 900})
+        self.assertEqual(cfg["colors"], {"surface": "#f8faff", "study": "#224499"})
+        for bad in ({"x": True, "y": 0}, {"x": 0, "y": 1001}, {"x": 10}, "top-right"):
+            self.assertIsNone(pomo.clean_pomodoro_settings({"widget_position": bad})["widget_position"])
 
 
 if __name__ == "__main__":

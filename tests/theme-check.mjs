@@ -185,6 +185,40 @@ try {
   await click('[data-settings-tab="colors"]');
   assert.equal(await evaluate("document.querySelector('label[for=role-primary]').textContent"), 'Primary button');
   await click('#appearance-close');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:320,height:540,deviceScaleFactor:1,mobile:false});
+  await click('#layout-menu [data-action="open_custom_ui"]');
+  assert.equal(await evaluate("document.getElementById('cui-tour-title').textContent"), 'Choose a layout to start');
+  assert.equal(await evaluate("document.getElementById('cui-tour-help').getAttribute('aria-label')"), 'Replay the design tour');
+  assert(await evaluate(`(() => {
+    const card = document.getElementById('cui-tour-card').getBoundingClientRect();
+    const starter = document.querySelector('[data-cui-start="blank"]');
+    const rect = starter.getBoundingClientRect();
+    return card.left >= 0 && card.top >= 0 && card.right <= innerWidth && card.bottom <= innerHeight &&
+      starter.contains(document.elementFromPoint(rect.left + rect.width/2, rect.top + rect.height/2));
+  })()`), 'The English walkthrough fits and the highlighted action is clickable on a narrow screen');
+  await click('#cui-tour-skip');
+  await click('#cui-close');
+  await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),ui_scale:120,theme:'system'}})`);
+  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'}]});
+  await click('#pomodoro-toggle');
+  await click('#nos-pomo-popover [data-pomo-ui="frame"]');
+  const menuColor = value => evaluate(`getComputedStyle(document.getElementById('nos-pomo-popover')).getPropertyValue('${value}').trim()`);
+  const lightClockColor = await menuColor('--surface');
+  assert(await evaluate(`(() => {
+    const pop = document.getElementById('nos-pomo-popover');
+    const box = pop.getBoundingClientRect();
+    return box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1 &&
+      pop.scrollWidth <= pop.clientWidth;
+  })()`), 'The timer setup fits 320px at 120% scale');
+  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+  const darkClockColor = await evaluate(`window.NOSTheme.resolve(window.AnkiNOS.getSettings()).tokens['--surface']`);
+  assert.notEqual(darkClockColor, lightClockColor);
+  for (let i = 0; i < 30 && await menuColor('--surface') !== darkClockColor; i++) {
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  assert.equal(await menuColor('--surface'), darkClockColor, 'Pomodoro follows the system theme live');
+  await click('#nos-pomo-popover [data-pomo-close]');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await navigate('ankios-overview.html',`!!window.AnkiNOS && !!document.getElementById('overview-name')?.textContent`);
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{theme:'light',color_theme:'rosepine',accent:'auto'}})`);
   await shot('theme-overview-light.png');
@@ -205,8 +239,8 @@ try {
   await evaluate(`window.NOSTheme.apply(document.getElementById('nos-review-shell'),{theme:'light',color_theme:'rosepine',accent:'auto'},true)`);
   await shot('theme-review-light.png');
   for (const [lang, expected] of [
-    ['en', {back: 'Decks', side: 'Front', pomo: 'Pomodoro', note: 'Notes', startBtn: 'Start study', progress: '8 reviews in this session'}],
-    ['zh-cn', {back: '牌组', side: '正面', pomo: 'Pomodoro', note: '笔记', startBtn: '开始学习', progress: '本次会话已复习 8 次'}],
+    ['en', {back: 'Decks', side: 'Front', pomo: 'Pomodoro', note: 'Notes', startBtn: 'Start study', frame: 'Border', progress: '8 reviews in this session'}],
+    ['zh-cn', {back: '牌组', side: '正面', pomo: 'Pomodoro', note: '笔记', startBtn: '开始学习', frame: '边框', progress: '本次会话已复习 8 次'}],
   ]) {
     await navigate('ankios-review.html?lang='+lang, `!!window.NOSReview && !!window.NOSPomodoro && document.documentElement.lang===${JSON.stringify(lang)}`);
     await evaluate(`document.getElementById('nos-pomo-chip')?.click()`);
@@ -216,6 +250,7 @@ try {
       pomo: document.getElementById('nos-pomo-chip')?.textContent?.trim(),
       note: document.querySelector('[data-nos-review="notebook"]')?.textContent?.trim(),
       startBtn: document.getElementById('nos-pomo-start-btn')?.textContent?.trim(),
+      frame: document.querySelector('[data-pomo-ui="frame"] span:last-child')?.textContent,
       progress: document.getElementById('nos-review-progress')?.textContent?.trim(),
       qa: document.getElementById('qa')?.textContent?.trim(),
     })`);
@@ -224,9 +259,51 @@ try {
     assert.equal(revI18n.pomo, expected.pomo, `Reviewer pomodoro chip (${lang})`);
     assert.equal(revI18n.note, expected.note, `Reviewer note button (${lang})`);
     assert.equal(revI18n.startBtn, expected.startBtn, `Reviewer pomodoro start button (${lang})`);
+    assert.equal(revI18n.frame, expected.frame, `Reviewer border option (${lang})`);
     assert.equal(revI18n.progress, expected.progress, `Reviewer progress (${lang})`);
     assert.ok(revI18n.qa.includes('Cụm từ này có nghĩa là gì?'), `#qa content must stay untouched (${lang})`);
   }
+  await evaluate(`window.NOSPomodoro.receive({
+    config:{...window.NOSPomodoro.getConfig(),ui_mode:'frame',colors:{surface:'#f2f6fc',text:'#f2f6fc'}},
+    state:{...window.NOSPomodoro.getState(),active:true,paused:true,mode:'custom',seconds:30,target_seconds:120},
+  })`);
+  const frameFollowsRoute = `(() => {
+    const frame = document.getElementById('nos-pomo-review-frame');
+    const path = frame.querySelector('.nos-pomo-frame-fill');
+    const first = path.getPointAtLength(0);
+    const after = path.getPointAtLength(10);
+    const total = path.getTotalLength();
+    const tip = path.getPointAtLength(total * .25);
+    const marker = frame.querySelector('.nos-pomo-frame-flight').getBoundingClientRect();
+    const bounds = frame.getBoundingClientRect();
+    const style = getComputedStyle(document.getElementById('nos-pomo-popover'));
+    return !frame.hidden && document.getElementById('nos-pomo-dock-widget').hidden &&
+      frame.style.getPropertyValue('--pomo-frame-elapsed') === '0.250000' &&
+      first.x > after.x && Math.abs(first.y - after.y) < .1 &&
+      !path.isPointInStroke(after) && path.isPointInStroke(path.getPointAtLength(total * .4)) &&
+      Math.abs(marker.x - bounds.x - tip.x) <= 1 && Math.abs(marker.y - bounds.y - tip.y) <= 1 &&
+      frame.querySelectorAll('.nos-pomo-sticker').length === 4 &&
+      getComputedStyle(frame).pointerEvents === 'none' &&
+      window.NOSTheme.contrast(style.getPropertyValue('--text').trim(), style.getPropertyValue('--surface').trim()) >= 4.5 &&
+      !getComputedStyle(document.getElementById('qa')).getPropertyValue('--text').trim();
+  })()`;
+  for (const [width,height] of [[1280,900],[320,540]]) {
+    await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    assert(await evaluate(frameFollowsRoute), `The counterclockwise border and stickers stay aligned at ${width}px`);
+  }
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await evaluate(`window.NOSPomodoro.receive({state:{...window.NOSPomodoro.getState(),paused:false,seconds:113}})`);
+  assert.equal(await evaluate(`document.getElementById('nos-pomo-review-frame').hasAttribute('data-ending')`), true);
+  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  for (let i = 0; i < 30 && await evaluate(`document.getElementById('nos-pomo-review-frame').dataset.pomoMotion`) !== 'off'; i++) {
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('#nos-pomo-review-frame .nos-pomo-sticker-star')).animationName`), 'none');
+  await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+  await evaluate(`window.NOSPomodoro.receive({state:{...window.NOSPomodoro.getState(),mode:'stopwatch',target_seconds:0}})`);
+  assert(await evaluate(`document.getElementById('nos-pomo-review-frame').hidden &&
+    document.getElementById('nos-pomo-dock-widget').dataset.uiMode === 'pill'`), 'The selected border uses a compact clock for Stopwatch');
   await navigate('assets/reviewer-controls-preview.html',`document.documentElement.dataset.nosRatings==='true'`);
   await evaluate(`window.NOSTheme.apply(document.documentElement,{theme:'light',color_theme:'rosepine',accent:'auto'},true);showPreviewAnswer()`);
   assert.equal(await evaluate(`document.querySelectorAll('button[data-ease]').length`),4);

@@ -1,0 +1,111 @@
+#nos-app .cui-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+#nos-app .cui-tour-spotlight {
+  position: absolute;
+  top: var(--tour-spot-top, 0);
+  left: var(--tour-spot-left, 0);
+  width: var(--tour-spot-width, 0);
+  height: var(--tour-spot-height, 0);
+  border: 2px solid var(--blue);
+  border-radius: 14px;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / .40), 0 0 0 3px var(--accent-soft);
+}
+#nos-app .cui-tour-card {
+  position: absolute;
+  top: var(--tour-card-top, 8px);
+  left: var(--tour-card-left, 8px);
+  width: min(302px, calc(100vw / var(--nos-zoom, 1) - 16px));
+  max-height: calc(100dvh / var(--nos-zoom, 1) - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  pointer-events: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: var(--panel-shadow);
+}
+#nos-app .cui-tour-head, #nos-app .cui-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#nos-app .cui-tour-head {
+  justify-content: space-between;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 650;
+}
+#nos-app #cui-tour-close {
+  width: 28px;
+  height: 28px;
+}
+#nos-app #cui-tour-progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 2px 0 10px;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  background: var(--inner);
+  accent-color: var(--primary);
+}
+#nos-app #cui-tour-progress::-webkit-progress-bar { background: var(--inner); }
+#nos-app #cui-tour-progress::-webkit-progress-value { background: var(--primary); border-radius: 999px; }
+#nos-app .cui-tour-instruction {
+  overflow-wrap: anywhere;
+}
+#nos-app .cui-tour-instruction h2 {
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 0 0 5px;
+}
+#nos-app .cui-tour-instruction p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0;
+}
+#nos-app .cui-tour-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+#nos-app .cui-tour-actions button {
+  min-height: 31px;
+  text-align: center;
+  white-space: normal;
+}
+#nos-app #cui-tour-skip {
+  margin-right: auto;
+}
+#nos-app .cui-tour-jump {
+  min-height: 26px;
+  margin: 4px 0 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--blue);
+  font-size: 11px;
+}
+#nos-app .cui-tour-card :focus-visible {
+  outline-offset: 2px;
+}
+@keyframes nos-cui-tour-in {
+  from { opacity: 0; transform: translateY(5px) scale(.985); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #nos-app:not(.reduce-motion, .lite-mode) .cui-tour:not([hidden]) .cui-tour-card {
+    animation: nos-cui-tour-in 260ms var(--nos-motion-ease, ease-out) both;
+  }
+}
+@media (max-height: 520px) {
+  #nos-app .cui-tour-card { padding: 8px 10px; }
+  #nos-app #cui-tour-progress { margin-block: 1px 6px; }
+  #nos-app .cui-tour-actions { margin-top: 4px; }
+}

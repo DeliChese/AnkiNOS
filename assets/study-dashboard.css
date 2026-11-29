@@ -82,9 +82,10 @@
 #nos-app .study-launchpad.compact .study-brief { color:#e5edfa; min-height:1.5em; }
 #nos-app .study-launchpad.compact .study-actions { display:grid; gap:8px; margin:2px 0 0; }
 #nos-app .study-launchpad.compact .study-actions .primary-button { width:100%; min-height:40px; }
-#nos-app .study-focus-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
-#nos-app .study-focus-row button { min-height:40px; }
-#nos-app .study-focus-row select { border:1px solid #9bb7db80; border-radius:10px; background:#243c60; color:#fff; padding:0 10px; font-size:12.5px; }
+#nos-app .study-focus-row { display:flex; flex-wrap:wrap; gap:8px; min-width:0; max-width:100%; }
+#nos-app .study-focus-row #study-focus { flex:1 1 115px; min-height:40px; min-width:0; }
+#nos-app .study-focus-row select { flex:0 1 auto; min-height:40px; min-width:0; max-width:100%; border:1px solid var(--edge); border-radius:10px; background:var(--surface); color:var(--text); padding:0 10px; font-size:12.5px; }
+#nos-app .study-focus-row .study-pomo-setup { min-height:36px; padding:4px 8px; gap:5px; color:var(--blue); border-radius:9px; }
 #nos-app .study-link { align-self:flex-start; padding:4px 2px; font-size:12px; color:#c8e0ff; text-decoration:underline; text-underline-offset:3px; }
 #nos-app .study-link:hover { color:#fff; }
 #nos-app .study-launchpad.compact details { margin:0; }

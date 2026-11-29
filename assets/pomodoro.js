@@ -18,6 +18,24 @@
   const assetsURL = document.querySelector('script[src$="/pomodoro.js"]')?.src || new URL('assets/pomodoro.js', document.baseURI);
   const MAX_ALERT_MS = 15000;
   const DEFAULT_SOUNDS = Object.freeze({study: 'afterstudy', break: 'afterrest'});
+  const FLOAT_UI_MODES = ['pill', 'ring', 'flip', 'candle'];
+  const UI_MODES = [...FLOAT_UI_MODES, 'frame'];
+  const NOS_SPARK_PATH = 'm12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7Z';
+  const COLOR_ROLES = {
+    surface: ['Nền Pomodoro', '--surface'],
+    text: ['Chữ Pomodoro', '--text'],
+    study: ['Màu giờ học', '--blue'],
+    break: ['Màu giờ nghỉ', '--success'],
+  };
+  const themeMedia = matchMedia('(prefers-color-scheme: dark)');
+  const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+  const bootSource = document.getElementById('nos-pomo-float-bootstrap')
+    || document.getElementById('nos-review-bootstrap')
+    || document.getElementById('nos-overview-bootstrap')
+    || document.getElementById('nos-dashboard-bootstrap');
+  let boot = {};
+  try { boot = JSON.parse(bootSource?.textContent || '{}'); } catch {}
+  const appearance = isReviewer ? boot : boot.settings || {theme: 'system'};
 
   const DEFAULT_CONFIG = {
     mode: 'classic',
@@ -36,6 +54,8 @@
     custom_study_sound: null,
     custom_break_sound: null,
     widget_corner: 'bottom-right',
+    widget_position: null,
+    colors: {},
   };
 
   const DEFAULT_STATE = {
@@ -66,13 +86,56 @@
   let popoverOpen = false;
   let zenOpen = false;
   let dockCollapsed = false;
-  let lastNativeBoot = null;
+  let returnWidgetMode = '';
+  let renderSurface = () => {};
 
   const isNative = () => {
-    if (isFloatWindow) return !!(lastNativeBoot && lastNativeBoot.native && typeof window.pycmd === 'function');
+    if (isFloatWindow) return boot.native === true && typeof window.pycmd === 'function';
     if (isReviewer) return typeof window.pycmd === 'function';
     return document.getElementById('nos-app')?.dataset.native === 'true' && typeof window.pycmd === 'function';
   };
+
+  function normalizeConfig(raw) {
+    const next = {...DEFAULT_CONFIG, ...raw};
+    if (!UI_MODES.includes(next.ui_mode)) next.ui_mode = 'pill';
+    next.colors = Object.fromEntries(Object.keys(COLOR_ROLES)
+      .filter(role => typeof next.colors?.[role] === 'string' && /^#[0-9a-f]{6}$/i.test(next.colors[role]))
+      .map(role => [role, next.colors[role].toLowerCase()]));
+    return next;
+  }
+
+  function widgetUI() {
+    if (config.ui_mode !== 'frame') return config.ui_mode;
+    return state.active && state.target_seconds > 0 && returnWidgetMode ? returnWidgetMode : 'pill';
+  }
+
+  function applyPalette(nodes) {
+    const base = window.AnkiNOS?.getSettings?.() || appearance;
+    const {surface, text, study, break: rest} = config.colors;
+    const {tokens} = window.NOSTheme.resolve({
+      ...base,
+      ...(text ? {text_color: 'custom', custom_text_color: text} : {}),
+      ...(study ? {accent: 'custom', custom_accent: study} : {}),
+      theme_overrides: {
+        ...base.theme_overrides,
+        ...(surface ? {surface} : {}),
+        ...(study ? {primary: study} : {}),
+        ...(rest ? {success: rest} : {}),
+      },
+    });
+    const contrast = window.NOSTheme.contrast;
+    const light = contrast('#000000', tokens['--surface']) > contrast('#ffffff', tokens['--surface']);
+    for (const node of nodes.filter(Boolean)) {
+      for (const key of ['--surface', '--text', '--muted', '--edge', '--inner', '--hover', '--blue', '--primary',
+        '--accent-soft', '--focus', '--on-primary', '--success', '--warning', '--danger', '--nos-font',
+        '--glass-blur', '--panel-shadow']) {
+        node.style.setProperty(key, tokens[key]);
+      }
+      node.style.colorScheme = light ? 'light' : 'dark';
+      node.dataset.pomoMotion = motionMedia.matches || base.animations === false || base.lite_mode ? 'off' : 'on';
+    }
+    return tokens;
+  }
 
   /* ---------- Offline Audio Alerts ---------- */
   let audioCtx = null;
@@ -186,6 +249,7 @@
         study_minutes: payload.study_minutes ?? config.study_minutes,
         break_minutes: payload.break_minutes ?? config.break_minutes,
       };
+      returnWidgetMode = '';
       state = {
         ...state,
         active: true,
@@ -216,6 +280,7 @@
         target_seconds: modeTargetSeconds(config.mode, 'study'),
       };
       zenOpen = false;
+      returnWidgetMode = '';
       anchorMs = performance.now();
     } else if (op === 'switch') {
       const nextPh = payload.phase || state.awaiting_phase || (state.phase === 'study' ? 'break' : 'study');
@@ -271,7 +336,8 @@
       anchorMs = performance.now();
       handleCompletionEvent(state.last_event);
     } else if (op === 'config' && payload.values) {
-      config = {...config, ...payload.values};
+      if (UI_MODES.includes(payload.values.ui_mode)) returnWidgetMode = '';
+      config = normalizeConfig({...config, ...payload.values});
       if (!state.active) {
         state = {...state, mode: config.mode, target_seconds: modeTargetSeconds(config.mode, 'study')};
       }
@@ -289,8 +355,10 @@
       config = {...config, [soundKey(slot)]: selected === 'custom' ? DEFAULT_SOUNDS[slot] : selected, [customSoundKey(slot)]: null};
     } else if (op === 'toggle_float') {
       floatOpen = !floatOpen;
+    } else if (isFloatWindow && (op === 'minimize' || op === 'restore')) {
+      floatMinimized = op === 'minimize';
     }
-    renderAll();
+    renderSurface();
     document.dispatchEvent(new CustomEvent('nos:pomodoro', {detail: {state, config}}));
   }
 
@@ -342,14 +410,65 @@
     return `${config.study_minutes}/${config.break_minutes}`;
   }
 
-  /* ---------- Clock Markup Builder (All 4 UI Modes) ---------- */
+  const ringOffset = clk => clk.isStopwatch ? 1 - clk.progress : clk.progress;
+
+  function frameHTML() {
+    // Use the same four-point mark as the dashboard brand across WebViews.
+    return `<svg class="nos-pomo-frame-outline" aria-hidden="true">
+      <path class="nos-pomo-frame-track"/><path class="nos-pomo-frame-fill" pathLength="1"/>
+    </svg>
+    <div class="nos-pomo-frame-flight" aria-hidden="true">
+      <svg class="nos-pomo-sticker nos-pomo-sticker-star" viewBox="0 0 24 24"><path d="${NOS_SPARK_PATH}"/></svg>
+      <svg class="nos-pomo-sticker nos-pomo-sticker-planet" viewBox="0 0 20 20">
+        <circle cx="10" cy="10" r="5"/><ellipse cx="10" cy="10" rx="9" ry="3.1" transform="rotate(-32 10 10)"/>
+      </svg>
+      <svg class="nos-pomo-sticker nos-pomo-sticker-diamond" viewBox="0 0 12 12"><path d="M6 0 12 6 6 12 0 6Z"/></svg>
+      <svg class="nos-pomo-sticker nos-pomo-sticker-glint" viewBox="0 0 24 24"><path d="${NOS_SPARK_PATH}"/></svg>
+    </div>`;
+  }
+
+  function layoutFrame(frame, width, height) {
+    if (!width || !height) return;
+    const edge = Math.min(12, width / 8, height / 8);
+    const right = width - edge;
+    const bottom = height - edge;
+    const radius = Math.min(24, (width - 2 * edge) / 5, (height - 2 * edge) / 5);
+    // Begin at the top center and consume the stroke toward the left, then down and around.
+    const path = `M ${width / 2} ${edge} H ${edge + radius}
+      A ${radius} ${radius} 0 0 0 ${edge} ${edge + radius} V ${bottom - radius}
+      A ${radius} ${radius} 0 0 0 ${edge + radius} ${bottom} H ${right - radius}
+      A ${radius} ${radius} 0 0 0 ${right} ${bottom - radius} V ${edge + radius}
+      A ${radius} ${radius} 0 0 0 ${right - radius} ${edge} Z`.replace(/\s+/g, ' ');
+    const outline = frame.querySelector('.nos-pomo-frame-outline');
+    outline.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    for (const segment of outline.children) segment.setAttribute('d', path);
+    frame.style.setProperty('--pomo-frame-route', `path("${path}")`);
+  }
+
+  function paintFrame(frame, clk) {
+    const progress = clk.isStopwatch ? 0 : clk.progress;
+    const elapsed = progress.toFixed(6);
+    const previous = frame.style.getPropertyValue('--pomo-frame-elapsed');
+    if (elapsed !== previous) {
+      frame.toggleAttribute('data-pomo-reset', Number(elapsed) < Number(previous));
+      frame.style.setProperty('--pomo-frame-elapsed', elapsed);
+    }
+    frame.toggleAttribute('data-ending', progress >= .8 && clk.remaining <= 60);
+  }
+
+  /* Clock faces share a time source across the menu, dock and detached window. */
   function buildClockHTML(uiMode, clk, ph, paused) {
     const p = ph || 'study';
-    const pct = Math.round(clk.progress * 100);
+    if (uiMode === 'frame') {
+      return `<div class="nos-pomo-clock-frame" data-phase="${p}" data-paused="${paused}">
+        ${frameHTML()}
+        <span class="pomo-digits" data-i18n-skip>${clk.text}</span>
+      </div>`;
+    }
     if (uiMode === 'ring') {
       const r = 62;
       const c = 2 * Math.PI * r;
-      const offset = c * (1 - clk.progress);
+      const offset = c * ringOffset(clk);
       return `<div class="nos-pomo-clock-ring" data-phase="${p}" data-paused="${paused}">
         <svg viewBox="0 0 148 148" aria-hidden="true">
           <circle class="ring-bg" cx="74" cy="74" r="${r}"></circle>
@@ -368,13 +487,19 @@
         <div class="nos-pomo-flip-card"><span data-i18n-skip>${clk.ss}</span></div>
       </div>`;
     }
-    if (uiMode === 'ambient') {
-      return `<div class="nos-pomo-clock-ambient" data-phase="${p}" data-paused="${paused}">
-        <div class="nos-pomo-ambient-meta">
-          <span>${state.active ? phaseLabel(p) : tr('Thanh Zen siêu mảnh')}</span>
-          <strong data-i18n-skip>${clk.text}</strong>
+    if (uiMode === 'candle') {
+      const left = clk.isStopwatch ? 1 : 1 - clk.progress;
+      return `<div class="nos-pomo-clock-candle" data-phase="${p}" data-paused="${paused}" data-active="${state.active}" style="--pomo-left:${left.toFixed(4)}">
+        <div class="nos-pomo-candle" aria-hidden="true">
+          <i class="nos-pomo-candle-plate"></i>
+          <div class="nos-pomo-candle-wax">
+            <i class="nos-pomo-candle-wick"></i>
+            <span class="nos-pomo-candle-halo"></span>
+            <span class="nos-pomo-candle-flame"></span>
+            <span class="nos-pomo-candle-ember"></span><span class="nos-pomo-candle-ember small"></span>
+          </div>
         </div>
-        <div class="nos-pomo-ambient-track"><i style="width:${clk.isStopwatch ? 100 : pct}%"></i></div>
+        <span class="pomo-digits" data-i18n-skip>${clk.text}</span>
       </div>`;
     }
     return `<div class="nos-pomo-clock-pill" data-phase="${p}" data-paused="${paused}">
@@ -383,121 +508,123 @@
     </div>`;
   }
 
+  function updateClock(container, clk) {
+    const digits = container.querySelector('.pomo-digits');
+    if (digits && digits.textContent !== clk.text) digits.textContent = clk.text;
+    const ring = container.querySelector('.nos-pomo-clock-ring .ring-fg');
+    if (ring) ring.setAttribute('stroke-dashoffset', (2 * Math.PI * 62 * ringOffset(clk)).toFixed(1));
+    const frame = container.querySelector('.nos-pomo-clock-frame');
+    if (frame) paintFrame(frame, clk);
+    const candle = container.querySelector('.nos-pomo-clock-candle');
+    if (candle) candle.style.setProperty('--pomo-left', (clk.isStopwatch ? 1 : 1 - clk.progress).toFixed(4));
+    const flip = container.querySelectorAll('.nos-pomo-flip-card span');
+    if (flip.length === 2) {
+      if (flip[0].textContent !== clk.mm) flip[0].textContent = clk.mm;
+      if (flip[1].textContent !== clk.ss) flip[1].textContent = clk.ss;
+    }
+  }
+
   /* ---------- Dedicated Floating Window (ankios-pomodoro.html) ---------- */
   if (isFloatWindow) {
     const root = document.getElementById('nos-pomo-float-root');
-    const boot = JSON.parse(document.getElementById('nos-pomo-float-bootstrap')?.textContent || '{}');
-    lastNativeBoot = boot;
-    const initTheme = boot.settings || {theme: 'dusk', color_theme: 'nos', language: 'vi'};
-    window.NOSTheme?.watch(root, () => initTheme, true);
-    window.NOSI18n?.set(initTheme.language || 'vi');
-    if (boot.pomodoro) {
-      config = {...DEFAULT_CONFIG, ...(boot.pomodoro.config || {})};
-      state = {...DEFAULT_STATE, ...(boot.pomodoro.state || {})};
-      lastPlayedEventId = state.last_event?.event_id || 0;
-      anchorMs = performance.now();
-    }
+    const lang = appearance.language || new URLSearchParams(location.search).get('lang') || 'vi';
+    window.NOSI18n?.set(lang);
+    let floatSignature = '';
 
     function renderFloat() {
       const clk = displayClock();
-      const ui = config.ui_mode || 'pill';
-      root.dataset.uiMode = ui;
-      root.dataset.minimized = String(floatMinimized);
-      root.dataset.phase = state.phase;
-      if (floatMinimized) {
-        root.innerHTML = `
-          <span class="nos-pomo-chip-dot" style="background:var(${state.phase === 'break' ? '--success' : '--blue'})"></span>
-          <strong style="font-variant-numeric:tabular-nums;font-size:14px;cursor:move;flex:1" data-pomo-drag data-i18n-skip>${clk.text}</strong>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="${state.active ? (state.paused ? 'resume' : 'pause') : 'start'}" title="${tr(state.active ? (state.paused ? 'Tiếp tục' : 'Tạm dừng') : 'Bắt đầu')}">${state.active && !state.paused ? '⏸' : '▶'}</button>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-float="restore" title="${tr('Mở rộng')}">⤢</button>`;
-        return;
+      const ui = widgetUI();
+      const label = state.active ? (state.paused ? tr('Tạm dừng') : phaseLabel()) : modeShortLabel();
+      const action = state.active ? (state.paused ? 'resume' : 'pause') : 'start';
+      const actionLabel = tr(action === 'resume' ? 'Tiếp tục' : action === 'pause' ? 'Tạm dừng' : 'Bắt đầu');
+      const icon = action === 'pause' ? '⏸' : '▶';
+      const signature = JSON.stringify([ui, action, label, floatMinimized, state.phase, window.NOSI18n?.language()]);
+      if (signature !== floatSignature) {
+        floatSignature = signature;
+        root.dataset.uiMode = ui;
+        root.dataset.minimized = String(floatMinimized);
+        root.dataset.phase = state.phase;
+        const switchLabel = tr(state.phase === 'study' ? 'Chuyển sang nghỉ' : 'Quay lại học');
+        const close = `<button type="button" class="nos-pomo-icon-btn" data-pomo-op="close_float" title="${tr('Đóng cửa sổ nổi')}" aria-label="${tr('Đóng cửa sổ nổi')}">×</button>`;
+        const cycle = `<button type="button" class="nos-pomo-icon-btn" data-pomo-cycle-ui title="${tr('Đổi kiểu đồng hồ')}" aria-label="${tr('Đổi kiểu đồng hồ')}">◷</button>`;
+        const mini = `<button type="button" class="nos-pomo-icon-btn" data-pomo-float="minimize" title="${tr('Thu vào góc')}" aria-label="${tr('Thu vào góc')}">–</button>`;
+        if (floatMinimized || ui === 'pill') {
+          root.innerHTML = `<span class="nos-pomo-chip-dot"></span>
+            <div class="nos-pomo-float-readout"><strong class="pomo-digits" data-i18n-skip></strong><small>${label}</small></div>
+            <button type="button" class="nos-pomo-icon-btn" data-pomo-op="${action}" title="${actionLabel}" aria-label="${actionLabel}">${icon}</button>
+            ${floatMinimized
+              ? `<button type="button" class="nos-pomo-icon-btn" data-pomo-float="restore" title="${tr('Mở rộng')}" aria-label="${tr('Mở rộng')}">⤢</button>`
+              : `<button type="button" class="nos-pomo-icon-btn" data-pomo-op="switch" title="${switchLabel}" aria-label="${switchLabel}">⇄</button>${cycle}${mini}${close}`}`;
+        } else {
+          root.innerHTML = `<header class="nos-pomo-widget-head">
+              <span class="nos-pomo-phase-badge" data-phase="${state.phase}">${label}</span>
+              <div class="nos-pomo-widget-tools">${cycle}${mini}${close}</div>
+            </header>
+            <div class="nos-pomo-float-face">${buildClockHTML(ui, clk, state.phase, state.paused)}</div>
+            <div class="nos-pomo-controls">
+              <button type="button" class="nos-pomo-btn small primary" data-pomo-op="${action}">${actionLabel}</button>
+              <button type="button" class="nos-pomo-btn small" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Nghỉ' : 'Học')}</button>
+              ${state.active ? `<button type="button" class="nos-pomo-btn small danger" data-pomo-op="stop">${tr('Kết thúc')}</button>` : ''}
+            </div>`;
+        }
       }
-      if (ui === 'pill') {
-        root.innerHTML = `
-          <span class="nos-pomo-chip-dot" style="background:var(${state.phase === 'break' ? '--success' : '--blue'})"></span>
-          <div style="display:flex;flex-direction:column;cursor:move;flex:1;min-width:0" data-pomo-drag>
-            <strong style="font-size:15px;font-variant-numeric:tabular-nums;line-height:1.1" data-i18n-skip>${clk.text}</strong>
-            <small style="font-size:10.5px;color:var(--muted)">${state.active ? phaseLabel() : modeShortLabel()}</small>
-          </div>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="${state.active ? (state.paused ? 'resume' : 'pause') : 'start'}" title="${tr(state.active ? (state.paused ? 'Tiếp tục' : 'Tạm dừng') : 'Bắt đầu')}">${state.active && !state.paused ? '⏸' : '▶'}</button>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="switch" title="${tr(state.phase === 'study' ? 'Chuyển sang nghỉ' : 'Quay lại học')}">⇄</button>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-float="minimize" title="${tr('Thu vào góc')}">–</button>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="close_float" title="${tr('Đóng cửa sổ nổi')}">×</button>`;
-        return;
+      updateClock(root, clk);
+      if (!isNative() && state.active && !state.paused && state.target_seconds > 0 && clk.remaining <= 0) {
+        sendCommand({op: 'complete'});
       }
-      if (ui === 'ambient') {
-        const pct = clk.isStopwatch ? 100 : Math.round(clk.progress * 100);
-        root.innerHTML = `
-          <div class="nos-pomo-float-drag" data-pomo-drag>
-            <span>${state.active ? phaseLabel() : 'Pomodoro'} · <strong data-i18n-skip>${clk.text}</strong></span>
-            <span class="pomo-float-btns">
-              <button type="button" class="nos-pomo-icon-btn" style="width:22px;height:22px" data-pomo-op="${state.active ? (state.paused ? 'resume' : 'pause') : 'start'}">${state.active && !state.paused ? '⏸' : '▶'}</button>
-              <button type="button" class="nos-pomo-icon-btn" style="width:22px;height:22px" data-pomo-op="close_float">×</button>
-            </span>
-          </div>
-          <div class="nos-pomo-ambient-track" style="height:5px;margin-top:3px"><i style="width:${pct}%;background:var(${state.phase === 'break' ? '--success' : '--blue'})"></i></div>`;
-        return;
-      }
-      root.innerHTML = `
-        <div class="nos-pomo-float-drag" data-pomo-drag>
-          <span class="nos-pomo-phase-badge" data-phase="${state.phase}">${state.active ? phaseLabel() : modeShortLabel()}</span>
-          <span class="pomo-float-btns">
-            <button type="button" class="nos-pomo-icon-btn" data-pomo-cycle-ui title="${tr('Đổi kiểu đồng hồ')}">◷</button>
-            <button type="button" class="nos-pomo-icon-btn" data-pomo-float="minimize" title="${tr('Thu vào góc')}">–</button>
-            <button type="button" class="nos-pomo-icon-btn" data-pomo-op="close_float" title="${tr('Đóng cửa sổ nổi')}">×</button>
-          </span>
-        </div>
-        <div style="display:grid;place-items:center;flex:1">${buildClockHTML(ui, clk, state.phase, state.paused)}</div>
-        <div class="nos-pomo-controls">
-          <button type="button" class="nos-pomo-btn small primary" data-pomo-op="${state.active ? (state.paused ? 'resume' : 'pause') : 'start'}">${tr(state.active ? (state.paused ? 'Tiếp tục' : 'Tạm dừng') : 'Bắt đầu')}</button>
-          <button type="button" class="nos-pomo-btn small" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Nghỉ' : 'Học')}</button>
-          ${state.active ? `<button type="button" class="nos-pomo-btn small danger" data-pomo-op="stop">${tr('Kết thúc')}</button>` : ''}
-        </div>`;
     }
 
-    root.addEventListener('mousedown', e => {
-      if (e.target.closest('button')) return;
-      if (e.target.closest('[data-pomo-drag]')) sendCommand({op: 'drag_start'});
+    function receiveFloat(payload, initial = false) {
+      if (payload.config) {
+        const previousUi = config.ui_mode;
+        config = normalizeConfig(payload.config);
+        if (previousUi !== config.ui_mode) returnWidgetMode = '';
+      }
+      if (FLOAT_UI_MODES.includes(payload.widget_mode)) returnWidgetMode = payload.widget_mode;
+      if (payload.state) {
+        state = {...DEFAULT_STATE, ...payload.state};
+        anchorMs = performance.now();
+        if (state.last_event) handleCompletionEvent(state.last_event, !initial && payload.play_alert !== false);
+      }
+      renderSurface();
+    }
+
+    root.addEventListener('mousedown', event => {
+      if (event.button === 0 && !event.target.closest('button') && isNative()) sendCommand({op: 'drag_start'});
     });
-    root.addEventListener('click', e => {
-      const opBtn = e.target.closest('[data-pomo-op]');
-      if (opBtn) { sendCommand({op: opBtn.dataset.pomoOp}); return; }
-      const flBtn = e.target.closest('[data-pomo-float]');
-      if (flBtn) { sendCommand({op: flBtn.dataset.pomoFloat}); return; }
-      if (e.target.closest('[data-pomo-cycle-ui]')) {
-        const order = ['pill', 'ring', 'flip', 'ambient'];
-        const next = order[(order.indexOf(config.ui_mode) + 1) % order.length];
+    root.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const op = button.dataset.pomoOp || button.dataset.pomoFloat;
+      if (op) sendCommand({op});
+      else if (button.hasAttribute('data-pomo-cycle-ui')) {
+        const next = FLOAT_UI_MODES[(FLOAT_UI_MODES.indexOf(widgetUI()) + 1) % FLOAT_UI_MODES.length];
         sendCommand({op: 'config', values: {ui_mode: next}});
       }
     });
 
+    renderSurface = () => {
+      applyPalette([root]);
+      renderFloat();
+    };
+    themeMedia.addEventListener('change', renderSurface);
+    motionMedia.addEventListener('change', renderSurface);
+    document.addEventListener('nos:language', renderFloat);
     window.NOSPomodoroFloat = {
       setMinimized(payload) {
         floatMinimized = !!payload?.minimized;
         renderFloat();
       },
-      setSettings(s) {
-        if (!s) return;
-        Object.assign(initTheme, s);
-        window.NOSTheme?.apply(root, initTheme);
-        if (s.language) window.NOSI18n?.set(s.language);
-        renderFloat();
+      setSettings(settings) {
+        if (!settings) return;
+        Object.assign(appearance, settings);
+        if (settings.language) window.NOSI18n?.set(settings.language);
+        renderSurface();
       },
     };
-    window.NOSPomodoro = {
-      receive(payload) {
-        if (!payload) return;
-        if (payload.config) config = {...DEFAULT_CONFIG, ...payload.config};
-        if (payload.state) {
-          state = {...DEFAULT_STATE, ...payload.state};
-          anchorMs = performance.now();
-          if (state.last_event) handleCompletionEvent(state.last_event, payload.play_alert !== false);
-        }
-        renderFloat();
-      },
-    };
+    window.NOSPomodoro = {receive: receiveFloat};
+    receiveFloat(boot.pomodoro || {}, true);
     setInterval(renderFloat, 1000);
-    renderFloat();
     return;
   }
 
@@ -506,13 +633,20 @@
     ? document.getElementById('nos-review-shell')
     : document.getElementById('nos-app') || document.body;
 
-  // Create shared overlays (zero footprint while hidden)
-  const ambientBar = document.createElement('div');
-  ambientBar.id = 'nos-pomo-ambient-bar';
-  ambientBar.className = 'nos-pomo-ambient-bar';
-  ambientBar.hidden = true;
-  ambientBar.innerHTML = `<div class="nos-pomo-ambient-fill"></div><div class="nos-pomo-ambient-peek"><span class="pomo-peek-phase"></span><strong class="pomo-peek-time" data-i18n-skip></strong></div>`;
-  ambientBar.addEventListener('click', () => togglePopover());
+  const frameObserver = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) layoutFrame(target, contentRect.width, contentRect.height);
+  });
+  let previewFrame = null;
+  // The review frame is an overlay sibling of the card stage.
+  const reviewFrame = isReviewer ? document.createElement('div') : null;
+  if (reviewFrame) {
+    reviewFrame.id = 'nos-pomo-review-frame';
+    reviewFrame.className = 'nos-pomo-review-frame';
+    reviewFrame.setAttribute('aria-hidden', 'true');
+    reviewFrame.hidden = true;
+    reviewFrame.innerHTML = frameHTML();
+    frameObserver.observe(reviewFrame);
+  }
 
   const banner = document.createElement('section');
   banner.id = 'nos-pomo-banner';
@@ -524,13 +658,14 @@
   dockWidget.id = 'nos-pomo-dock-widget';
   dockWidget.className = 'nos-pomo-dock-widget';
   dockWidget.hidden = true;
-  dockWidget.setAttribute('aria-label', tr('Đồng hồ Pomodoro nổi'));
+  dockWidget.tabIndex = 0;
+  dockWidget.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Home');
 
   const popover = document.createElement('section');
   popover.id = 'nos-pomo-popover';
   popover.className = 'nos-pomo-popover';
   popover.setAttribute('role', 'dialog');
-  popover.setAttribute('aria-label', tr('Điều khiển Pomodoro'));
+  popover.setAttribute('aria-labelledby', 'nos-pomo-heading');
   popover.hidden = true;
 
   const zenOverlay = document.createElement('div');
@@ -577,7 +712,8 @@
   let stopTrimPreview = () => {};
   let previewUploadError = '';
 
-  hostContainer.append(ambientBar, banner, dockWidget, popover, zenOverlay, trimDialog, previewPicker);
+  if (reviewFrame) hostContainer.append(reviewFrame);
+  hostContainer.append(banner, dockWidget, popover, zenOverlay, trimDialog, previewPicker);
 
   function setTrimReady(ready, message = '') {
     trimStatus.textContent = tr(message);
@@ -718,38 +854,60 @@
   }
   bindTrigger(chipBtn);
 
-  function positionPopover(triggerEl) {
-    const anchor = triggerEl || chipBtn;
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    const top = Math.min(window.innerHeight - 120, Math.max(12, rect.bottom + 8));
-    const right = Math.max(10, window.innerWidth - rect.right);
-    popover.style.top = `${Math.round(top)}px`;
-    if (window.innerWidth > 640) {
-      popover.style.right = `${Math.round(Math.min(right, window.innerWidth - 384))}px`;
-      popover.style.left = '';
-    }
+  let popoverTrigger = null;
+  let preparedStart = null;
+  let popoverSignature = '';
+  const zoom = () => Number(hostContainer.style.zoom) || 1;
+  function positionPopover() {
+    if (!popoverOpen) return;
+    const scale = zoom();
+    const vw = innerWidth / scale;
+    const vh = innerHeight / scale;
+    const margin = 10;
+    popover.style.setProperty('--pomo-zoom', scale);
+    const anchor = popoverTrigger?.getBoundingClientRect();
+    const collapsed = !anchor?.width || !anchor?.height;
+    const left = collapsed ? vw - popover.offsetWidth - margin : anchor.right / scale - popover.offsetWidth;
+    const under = collapsed ? margin : anchor.bottom / scale + 8;
+    const above = collapsed ? margin : anchor.top / scale - popover.offsetHeight - 8;
+    const top = under + popover.offsetHeight <= vh - margin || above < margin ? under : above;
+    popover.style.left = `${Math.max(margin, Math.min(vw - popover.offsetWidth - margin, left))}px`;
+    popover.style.top = `${Math.max(margin, Math.min(vh - popover.offsetHeight - margin, top))}px`;
   }
 
-  function togglePopover(triggerEl, force) {
+  function togglePopover(triggerEl, force, restoreFocus = false) {
     const next = typeof force === 'boolean' ? force : !popoverOpen;
+    const wasOpen = popoverOpen;
     popoverOpen = next;
     popover.hidden = !popoverOpen;
     if (chipBtn) chipBtn.setAttribute('aria-expanded', String(popoverOpen));
     if (popoverOpen) {
-      renderPopover();
-      positionPopover(triggerEl);
+      if (popoverTrigger !== triggerEl) popoverTrigger?.setAttribute('aria-expanded', 'false');
+      popoverTrigger = triggerEl || chipBtn;
+      popoverTrigger?.setAttribute('aria-expanded', 'true');
+      renderAll();
+      positionPopover();
+      if (!wasOpen) popover.querySelector('[data-pomo-close]')?.focus({preventScroll: true});
     } else {
+      popoverTrigger?.setAttribute('aria-expanded', 'false');
       stopSoundTest();
       closeTrim(false);
+      preparedStart = null;
+      if (restoreFocus) {
+        const returnFocus = popoverTrigger?.getClientRects().length ? popoverTrigger : chipBtn;
+        returnFocus?.focus({preventScroll: true});
+      }
+      popoverTrigger = null;
     }
   }
+  new ResizeObserver(positionPopover).observe(popover);
+  window.addEventListener('resize', positionPopover, {passive: true});
 
   document.addEventListener('click', e => {
     if (!popoverOpen) return;
     const path = e.composedPath();
     if (path.includes(popover) || path.includes(trimDialog) || path.includes(previewPicker)) return;
-    if (chipBtn && chipBtn.contains(e.target)) return;
+    if (popoverTrigger?.contains(e.target) || chipBtn?.contains(e.target)) return;
     if (dockWidget.contains(e.target)) return;
     if (e.target.closest('[data-action="pomodoro"]')) return;
     togglePopover(null, false);
@@ -757,7 +915,7 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !trimDialog.open) {
       if (zenOpen) { zenOpen = false; renderZen(); return; }
-      if (popoverOpen) togglePopover(null, false);
+      if (popoverOpen) togglePopover(null, false, true);
     }
   });
 
@@ -793,11 +951,9 @@
     chipBtn.dataset.phase = state.phase;
     chipBtn.dataset.paused = String(!!state.paused);
     chipBtn.dataset.awaiting = String(awaiting);
-    const hideInAmbient = active && config.ui_mode === 'ambient' && !awaiting;
-    chipBtn.hidden = hideInAmbient;
     const r = 6;
     const c = 2 * Math.PI * r;
-    const offset = c * (1 - clk.progress);
+    const offset = c * ringOffset(clk);
     const shortText = awaiting
       ? tr(state.awaiting_phase === 'break' ? 'Đến giờ nghỉ' : 'Hết giờ nghỉ')
       : active
@@ -810,18 +966,15 @@
     chipBtn.title = tr('Mở điều khiển Pomodoro');
   }
 
-  function renderAmbientBar(clk) {
-    const show = !!state.active && config.ui_mode === 'ambient' && !floatOpen;
-    ambientBar.hidden = !show;
-    if (!show) return;
-    ambientBar.dataset.phase = state.phase;
-    ambientBar.dataset.paused = String(!!state.paused);
-    const fill = ambientBar.querySelector('.nos-pomo-ambient-fill');
-    if (fill) fill.style.width = `${clk.isStopwatch ? 100 : Math.round(clk.progress * 100)}%`;
-    const ph = ambientBar.querySelector('.pomo-peek-phase');
-    const tm = ambientBar.querySelector('.pomo-peek-time');
-    if (ph) ph.textContent = state.paused ? tr('Tạm dừng') : phaseLabel();
-    if (tm) tm.textContent = clk.text;
+  function renderReviewFrame(clk) {
+    if (!reviewFrame) return;
+    const show = config.ui_mode === 'frame' && state.active && !clk.isStopwatch && state.target_seconds > 0;
+    if (show) {
+      reviewFrame.dataset.phase = state.phase;
+      reviewFrame.dataset.paused = String(!!state.paused);
+      paintFrame(reviewFrame, clk);
+    }
+    reviewFrame.hidden = !show;
   }
 
   function renderBanner() {
@@ -847,27 +1000,108 @@
       </div>`;
   }
 
+  let dockSignature = '';
+  let dockDrag = null;
+
+  function dockBounds() {
+    const margin = 12;
+    return {
+      margin,
+      x: Math.max(0, innerWidth / zoom() - dockWidget.offsetWidth - 2 * margin),
+      y: Math.max(0, innerHeight / zoom() - dockWidget.offsetHeight - 2 * margin),
+    };
+  }
+
+  function positionDock(position = config.widget_position) {
+    if (dockWidget.hidden) return;
+    dockWidget.toggleAttribute('data-positioned', !!position);
+    if (!position) return;
+    const bounds = dockBounds();
+    dockWidget.style.setProperty('--pomo-dock-x', `${bounds.margin + bounds.x * position.x / 1000}px`);
+    dockWidget.style.setProperty('--pomo-dock-y', `${bounds.margin + bounds.y * position.y / 1000}px`);
+  }
+
+  function relativeDockPosition(x, y) {
+    const bounds = dockBounds();
+    return {
+      x: clamp((x / zoom() - bounds.margin) * 1000 / Math.max(1, bounds.x), 0, 1000, 0),
+      y: clamp((y / zoom() - bounds.margin) * 1000 / Math.max(1, bounds.y), 0, 1000, 0),
+    };
+  }
+
+  function saveDockPosition(position) {
+    config = {...config, widget_position: position};
+    positionDock(position);
+    sendCommand({op: 'config', values: {widget_position: position}});
+  }
+
+  dockWidget.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary || event.target.closest('button, input, select, a') || dockDrag) return;
+    const rect = dockWidget.getBoundingClientRect();
+    dockDrag = {id: event.pointerId, x: event.clientX - rect.left, y: event.clientY - rect.top, position: null};
+    dockWidget.setPointerCapture(event.pointerId);
+    dockWidget.focus({preventScroll: true});
+  });
+  dockWidget.addEventListener('pointermove', event => {
+    if (dockDrag?.id !== event.pointerId) return;
+    dockDrag.position = relativeDockPosition(event.clientX - dockDrag.x, event.clientY - dockDrag.y);
+    positionDock(dockDrag.position);
+  });
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    dockWidget.addEventListener(name, event => {
+      if (dockDrag?.id !== event.pointerId) return;
+      const {position} = dockDrag;
+      dockDrag = null;
+      if (position && name === 'pointerup') saveDockPosition(position);
+      else positionDock();
+    });
+  }
+  dockWidget.addEventListener('keydown', event => {
+    if (event.target !== dockWidget) return;
+    if (event.key === 'Home') {
+      event.preventDefault();
+      saveDockPosition(null);
+      return;
+    }
+    const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    const {left, top} = dockWidget.getBoundingClientRect();
+    const step = event.shiftKey ? 48 : 18;
+    saveDockPosition(relativeDockPosition(left + step * direction[0], top + step * direction[1]));
+  });
+  new ResizeObserver(() => positionDock(dockDrag?.position || config.widget_position)).observe(dockWidget);
+  addEventListener('resize', () => positionDock(dockDrag?.position || config.widget_position), {passive: true});
+
   function renderDockWidget(clk) {
-    const ui = config.ui_mode;
-    const show = !!state.active && (ui === 'ring' || ui === 'flip') && !floatOpen && !dockCollapsed;
+    const ui = widgetUI();
+    const show = state.active && !floatOpen && !dockCollapsed && (!reviewFrame || reviewFrame.hidden);
     dockWidget.hidden = !show;
     if (!show) return;
     dockWidget.dataset.corner = config.widget_corner || 'bottom-right';
     dockWidget.dataset.phase = state.phase;
-    dockWidget.innerHTML = `
-      <div class="nos-pomo-dock-bar" data-dock-drag>
-        <span>${phaseLabel()} · ${modeShortLabel(state.mode)}</span>
-        <span style="display:inline-flex;gap:4px">
-          <button type="button" class="nos-pomo-icon-btn" style="width:24px;height:24px" data-dock-corner title="${tr('Đổi góc đặt')}">⌖</button>
-          <button type="button" class="nos-pomo-icon-btn" style="width:24px;height:24px" data-dock-collapse title="${tr('Thu gọn về thanh trên')}">–</button>
-        </span>
-      </div>
-      ${buildClockHTML(ui, clk, state.phase, state.paused)}
-      <div class="nos-pomo-controls">
-        <button type="button" class="nos-pomo-btn small primary" data-pomo-op="${state.paused ? 'resume' : 'pause'}">${tr(state.paused ? 'Tiếp tục' : 'Tạm dừng')}</button>
-        <button type="button" class="nos-pomo-btn small" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Nghỉ' : 'Học')}</button>
-        ${state.phase === 'break' ? `<button type="button" class="nos-pomo-btn small" data-pomo-zen="open">${tr('Zen')}</button>` : ''}
-      </div>`;
+    dockWidget.dataset.uiMode = ui;
+    dockWidget.style.setProperty('--pomo-zoom', zoom());
+    const signature = JSON.stringify([ui, state.phase, state.paused, modeShortLabel(state.mode), window.NOSI18n?.language()]);
+    if (signature !== dockSignature) {
+      dockSignature = signature;
+      dockWidget.setAttribute('aria-label', tr('Đồng hồ nổi. Kéo để di chuyển hoặc dùng phím mũi tên.'));
+      dockWidget.innerHTML = `
+        <div class="nos-pomo-widget-head">
+          <span>${state.paused ? tr('Tạm dừng') : phaseLabel()} · ${modeShortLabel(state.mode)}</span>
+          <div class="nos-pomo-widget-tools">
+            <button type="button" class="nos-pomo-icon-btn" data-dock-corner title="${tr('Đổi góc đặt')}" aria-label="${tr('Đổi góc đặt')}">⌖</button>
+            <button type="button" class="nos-pomo-icon-btn" data-dock-collapse title="${tr('Thu gọn về thanh trên')}" aria-label="${tr('Thu gọn về thanh trên')}">–</button>
+          </div>
+        </div>
+        ${buildClockHTML(ui, clk, state.phase, state.paused)}
+        <div class="nos-pomo-controls">
+          <button type="button" class="nos-pomo-btn small primary" data-pomo-op="${state.paused ? 'resume' : 'pause'}">${tr(state.paused ? 'Tiếp tục' : 'Tạm dừng')}</button>
+          <button type="button" class="nos-pomo-btn small" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Nghỉ' : 'Học')}</button>
+        </div>`;
+    }
+    updateClock(dockWidget, clk);
+    positionDock(dockDrag?.position || config.widget_position);
   }
 
   function renderZen(clk = displayClock()) {
@@ -888,14 +1122,43 @@
       </div>`;
   }
 
+  let paletteTokens = {};
+  function syncColorControls() {
+    for (const input of popover.querySelectorAll('[data-pomo-color]')) {
+      const role = input.dataset.pomoColor;
+      const resolved = config.colors[role] || paletteTokens[COLOR_ROLES[role][1]];
+      if (resolved && input.value !== resolved) input.value = resolved;
+    }
+    const reset = popover.querySelector('[data-pomo-reset-colors]');
+    if (reset) reset.disabled = Object.keys(config.colors).length === 0;
+  }
+
+  function themeChanged() {
+    paletteTokens = applyPalette([popover, banner, dockWidget, zenOverlay, reviewFrame, trimDialog, !isDashboard && chipBtn]);
+    if (popoverOpen) {
+      syncColorControls();
+      positionPopover();
+    }
+  }
+
   function renderPopover() {
     if (!popoverOpen) return;
+    const {colors, widget_position: position, widget_corner: corner, ...controls} = config;
+    const signature = JSON.stringify([controls, state.active, state.paused, state.phase, state.mode,
+      state.target_seconds, state.awaiting_phase, floatOpen, previewUploadError, !!preparedStart, window.NOSI18n?.language()]);
+    if (signature === popoverSignature) return;
+    popoverSignature = signature;
     const clk = displayClock();
-    const ui = config.ui_mode || 'pill';
-    const mode = state.active ? state.mode : config.mode;
-    const cyclesMax = Math.max(2, config.cycles_before_long || 4);
-    const doneDots = state.cycle_count % cyclesMax;
-    const dotsHtml = Array.from({length: cyclesMax}, (_, i) => `<i class="nos-pomo-cycle-dot${i < doneDots ? ' done' : ''}"></i>`).join('');
+    const ui = config.ui_mode;
+    const durations = [
+      ['classic', 'Tiêu chuẩn', '25 / 5'],
+      ['long', 'Dài', '50 / 10'],
+      ['custom', 'Tùy chỉnh', `${config.study_minutes} / ${config.break_minutes}`],
+      ['stopwatch', 'Timer đếm', '00:00 ↑'],
+    ];
+    const uiModes = [
+      ['pill', 'Gọn', '⎯'], ['ring', 'Vòng tròn', '◯'], ['flip', 'Lật số', '◫'], ['frame', 'Viền', '✦'], ['candle', 'Nến', '♨'],
+    ];
 
     const soundRow = slot => {
       const study = slot === 'study';
@@ -926,44 +1189,40 @@
     };
 
     const scrollTop = popover.scrollTop;
-    const focusedEdit = popover.contains(document.activeElement) ? document.activeElement.dataset.pomoEditSound : '';
+    const expanded = new Set([...popover.querySelectorAll('details[open]')].map(el => el.dataset.pomoSection));
+    const fields = 'button, input, select, summary';
+    const controlKey = node => node?.id || (node && JSON.stringify([node.tagName, node.parentElement?.dataset.pomoSection, node.dataset]));
+    const focused = popover.contains(document.activeElement) ? controlKey(document.activeElement) : null;
+    const colorFields = Object.entries(COLOR_ROLES).map(([role, [label]]) => `
+      <label class="nos-pomo-color"><span>${tr(label)}</span><input type="color" data-pomo-color="${role}"></label>`).join('');
+    const open = key => expanded.has(key) ? ' open' : '';
+    if (previewFrame) frameObserver.unobserve(previewFrame);
     popover.innerHTML = `
-      <div class="nos-pomo-head">
+      <header class="nos-pomo-head">
         <div class="nos-pomo-head-title">
-          <strong>Pomodoro</strong>
-          <span class="nos-pomo-phase-badge" data-phase="${state.phase}">${state.active ? phaseLabel() : modeShortLabel(mode)}</span>
+          <span class="nos-pomo-phase-badge" data-phase="${state.phase}">${state.active
+            ? (state.paused ? tr('Tạm dừng') : phaseLabel()) : 'Pomodoro'}</span>
+          <h2 id="nos-pomo-heading">${state.active ? tr('Điều khiển Pomodoro') : tr('Đặt giờ Pomodoro')}</h2>
         </div>
         <div class="nos-pomo-head-tools">
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="toggle_float" aria-pressed="${floatOpen}" title="${tr('Tách đồng hồ nổi xuyên mọi màn hình Anki')}">⧉</button>
-          <button type="button" class="nos-pomo-icon-btn" data-pomo-close title="${tr('Đóng')}">×</button>
+          <button type="button" class="nos-pomo-icon-btn" data-pomo-op="toggle_float" aria-pressed="${floatOpen}"
+            title="${tr('Tách đồng hồ nổi xuyên mọi màn hình Anki')}" aria-label="${tr('Tách đồng hồ nổi xuyên mọi màn hình Anki')}">⧉</button>
+          <button type="button" class="nos-pomo-icon-btn" data-pomo-close title="${tr('Đóng')}" aria-label="${tr('Đóng')}">×</button>
         </div>
-      </div>
+      </header>
 
-      <div class="nos-pomo-stage">
+      <div class="nos-pomo-stage" data-phase="${state.phase}">
         ${buildClockHTML(ui, clk, state.phase, state.paused)}
-        <div class="nos-pomo-cycles" aria-label="${tr('Chu kỳ Pomodoro')}">
-          ${dotsHtml}
-          <span data-i18n-skip>${tr(`Vòng ${state.cycle_count}`)}${state.active && state.phase === 'study' ? ` · ${tr(`${state.cards} lượt ôn`)}` : ''}</span>
-        </div>
-        <div class="nos-pomo-controls">
-          ${!state.active
-            ? `<button type="button" class="nos-pomo-btn primary" id="nos-pomo-start-btn" data-pomo-op="start">${tr('Bắt đầu học')}</button>
-               <button type="button" class="nos-pomo-btn" data-pomo-op="start" data-pomo-phase="break">${tr('Bắt đầu nghỉ')}</button>`
-            : `<button type="button" class="nos-pomo-btn primary" data-pomo-op="${state.paused ? 'resume' : 'pause'}">${tr(state.paused ? 'Tiếp tục' : 'Tạm dừng')}</button>
-               <button type="button" class="nos-pomo-btn" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Chuyển nghỉ' : 'Quay lại học')}</button>
-               ${state.target_seconds > 0 ? `<button type="button" class="nos-pomo-btn" data-pomo-op="extend" data-pomo-minutes="5">${tr('+5p')}</button>` : ''}
-               <button type="button" class="nos-pomo-btn danger" data-pomo-op="stop">${tr('Kết thúc')}</button>`}
-          ${state.active && state.phase === 'break' ? `<button type="button" class="nos-pomo-btn" data-pomo-zen="open">${tr('Màn hình nghỉ Zen')}</button>` : ''}
-        </div>
+        <div class="nos-pomo-stage-label" data-i18n-skip></div>
       </div>
 
-      <div class="nos-pomo-section">
+      <div class="nos-pomo-section nos-pomo-timing">
         <span class="nos-pomo-label">${tr('Chế độ Pomodoro')}</span>
-        <div class="nos-pomo-seg" role="group" aria-label="${tr('Chọn chế độ Pomodoro')}">
-          <button type="button" data-pomo-mode="classic" aria-pressed="${config.mode === 'classic'}">${tr('Tiêu chuẩn')}<small>25p / 5p</small></button>
-          <button type="button" data-pomo-mode="long" aria-pressed="${config.mode === 'long'}">${tr('Dài')}<small>50p / 10p</small></button>
-          <button type="button" data-pomo-mode="custom" aria-pressed="${config.mode === 'custom'}">${tr('Tùy chỉnh')}<small>${config.study_minutes}p / ${config.break_minutes}p</small></button>
-          <button type="button" data-pomo-mode="stopwatch" aria-pressed="${config.mode === 'stopwatch'}">${tr('Timer đếm')}<small>00:00 ↑</small></button>
+        <div class="nos-pomo-seg nos-pomo-mode-choices" role="group" aria-label="${tr('Chọn chế độ Pomodoro')}">
+          ${durations.map(([key, label, duration]) => `
+            <button type="button" data-pomo-mode="${key}" aria-pressed="${config.mode === key}">
+              <span>${tr(label)}</span><small data-i18n-skip>${duration}</small>
+            </button>`).join('')}
         </div>
         <div class="nos-pomo-custom-grid" ${config.mode === 'custom' ? '' : 'hidden'}>
           <label class="nos-pomo-field">${tr('Thời gian học (phút)')}
@@ -975,18 +1234,33 @@
         </div>
       </div>
 
-      <div class="nos-pomo-section">
-        <span class="nos-pomo-label">${tr('Giao diện đồng hồ (UI Mode)')}</span>
-        <div class="nos-pomo-seg" role="group" aria-label="${tr('Chọn giao diện đồng hồ')}">
-          <button type="button" data-pomo-ui="pill" aria-pressed="${ui === 'pill'}">${tr('Gọn')}<small>Pill</small></button>
-          <button type="button" data-pomo-ui="ring" aria-pressed="${ui === 'ring'}">${tr('Vòng tròn')}<small>Ring</small></button>
-          <button type="button" data-pomo-ui="flip" aria-pressed="${ui === 'flip'}">${tr('Lật số')}<small>Flip</small></button>
-          <button type="button" data-pomo-ui="ambient" aria-pressed="${ui === 'ambient'}">${tr('Thanh Zen')}<small>Bar</small></button>
-        </div>
+      <div class="nos-pomo-controls nos-pomo-main-controls">
+        ${!state.active
+          ? `<button type="button" class="nos-pomo-btn primary" id="nos-pomo-start-btn" data-pomo-op="start">${tr('Bắt đầu học')}</button>
+             <button type="button" class="nos-pomo-btn" data-pomo-op="start" data-pomo-phase="break">${tr('Bắt đầu nghỉ')}</button>`
+          : `<button type="button" class="nos-pomo-btn primary" data-pomo-op="${state.paused ? 'resume' : 'pause'}">${tr(state.paused ? 'Tiếp tục' : 'Tạm dừng')}</button>
+             <button type="button" class="nos-pomo-btn" data-pomo-op="switch">${tr(state.phase === 'study' ? 'Chuyển nghỉ' : 'Quay lại học')}</button>
+             ${state.target_seconds > 0 ? `<button type="button" class="nos-pomo-btn" data-pomo-op="extend" data-pomo-minutes="5">${tr('+5p')}</button>` : ''}
+             <button type="button" class="nos-pomo-btn danger" data-pomo-op="stop">${tr('Kết thúc')}</button>`}
+        ${state.active && state.phase === 'break' ? `<button type="button" class="nos-pomo-btn" data-pomo-zen="open">${tr('Màn hình nghỉ Zen')}</button>` : ''}
       </div>
 
       <div class="nos-pomo-section">
-        <span class="nos-pomo-label">${tr('Âm thanh báo hết giờ')}</span>
+        <span class="nos-pomo-label">${tr('Giao diện đồng hồ (UI Mode)')}</span>
+        <div class="nos-pomo-seg nos-pomo-ui-choices" role="group" aria-label="${tr('Chọn giao diện đồng hồ')}">
+          ${uiModes.map(([key, label, glyph]) => `<button type="button" data-pomo-ui="${key}" aria-pressed="${ui === key}">
+            <span class="nos-pomo-mode-mark" aria-hidden="true">${glyph}</span><span>${tr(label)}</span></button>`).join('')}
+        </div>
+        <p class="nos-pomo-hint">${tr('Chọn Viền để sao ANOS chạy quanh phiên ôn ngược chiều kim đồng hồ khi đếm ngược.')}</p>
+      </div>
+
+      <details class="nos-pomo-detail" data-pomo-section="colors"${open('colors')}>
+        <summary>${tr('Màu Pomodoro')}</summary>
+        <div class="nos-pomo-color-grid">${colorFields}</div>
+        <button type="button" class="nos-pomo-btn small" data-pomo-reset-colors>${tr('Đặt lại màu')}</button>
+      </details>
+      <details class="nos-pomo-detail" data-pomo-section="sound"${open('sound')}>
+        <summary>${tr('Âm thanh báo hết giờ')}</summary>
         <div class="nos-pomo-sound-box">
           ${soundRow('study')}
           ${soundRow('break')}
@@ -997,46 +1271,45 @@
             <strong id="nos-pomo-vol-val" data-i18n-skip>${config.sound_volume}%</strong>
           </div>
         </div>
-      </div>
-
-      <div class="nos-pomo-toggles">
-        <label class="nos-pomo-toggle"><span>${tr('Nghỉ dài sau mỗi 4 vòng')}</span><input type="checkbox" data-pomo-bool="long_break_enabled"${config.long_break_enabled ? ' checked' : ''}></label>
-        <label class="nos-pomo-toggle"><span>${tr('Tự động chuyển sang giờ nghỉ')}</span><input type="checkbox" data-pomo-bool="auto_start_break"${config.auto_start_break ? ' checked' : ''}></label>
-        <label class="nos-pomo-toggle"><span>${tr('Tạm dừng khi rời cửa sổ Anki (pha học)')}</span><input type="checkbox" data-pomo-bool="pause_on_blur"${config.pause_on_blur ? ' checked' : ''}></label>
-      </div>`;
+      </details>
+      <details class="nos-pomo-detail" data-pomo-section="session"${open('session')}>
+        <summary>${tr('Tùy chọn phiên')}</summary>
+        <div class="nos-pomo-toggles">
+          <label class="nos-pomo-toggle"><span>${tr('Nghỉ dài sau mỗi 4 vòng')}</span><input type="checkbox" data-pomo-bool="long_break_enabled"${config.long_break_enabled ? ' checked' : ''}></label>
+          <label class="nos-pomo-toggle"><span>${tr('Tự động chuyển sang giờ nghỉ')}</span><input type="checkbox" data-pomo-bool="auto_start_break"${config.auto_start_break ? ' checked' : ''}></label>
+          <label class="nos-pomo-toggle"><span>${tr('Tạm dừng khi rời cửa sổ Anki (pha học)')}</span><input type="checkbox" data-pomo-bool="pause_on_blur"${config.pause_on_blur ? ' checked' : ''}></label>
+        </div>
+      </details>`;
     for (const label of popover.querySelectorAll('[data-pomo-filename]')) {
       label.textContent = config[customSoundKey(label.dataset.pomoFilename)].name;
     }
+    previewFrame = popover.querySelector('.nos-pomo-clock-frame');
+    if (previewFrame) {
+      paintFrame(previewFrame, clk);
+      frameObserver.observe(previewFrame);
+    }
+    syncColorControls();
     popover.scrollTop = scrollTop;
-    if (focusedEdit) popover.querySelector(`[data-pomo-edit-sound="${focusedEdit}"]`)?.focus({preventScroll: true});
+    if (focused) [...popover.querySelectorAll(fields)]
+      .find(node => controlKey(node) === focused && node.getClientRects().length)?.focus({preventScroll: true});
   }
 
   function renderAll() {
     const clk = displayClock();
     renderChip(clk);
-    renderAmbientBar(clk);
+    renderReviewFrame(clk);
     renderBanner();
     renderDockWidget(clk);
     renderZen(clk);
     if (popoverOpen) {
-      // Lightweight live clock text patch when popover is open (preserves focus on inputs!)
-      const digits = popover.querySelector('.nos-pomo-stage .pomo-digits, .nos-pomo-stage .nos-pomo-ambient-meta strong');
-      if (digits && !popover.querySelector('.nos-pomo-clock-flip')) {
-        if (digits.textContent !== clk.text) digits.textContent = clk.text;
-        const ring = popover.querySelector('.nos-pomo-clock-ring .ring-fg');
-        if (ring) {
-          const c = 2 * Math.PI * 62;
-          ring.setAttribute('stroke-dashoffset', (c * (1 - clk.progress)).toFixed(1));
-        }
-        const amb = popover.querySelector('.nos-pomo-ambient-track > i');
-        if (amb) amb.style.width = `${clk.isStopwatch ? 100 : Math.round(clk.progress * 100)}%`;
-      } else if (popover.querySelector('.nos-pomo-clock-flip')) {
-        const cards = popover.querySelectorAll('.nos-pomo-stage .nos-pomo-flip-card span');
-        if (cards.length === 2) {
-          if (cards[0].textContent !== clk.mm) cards[0].textContent = clk.mm;
-          if (cards[1].textContent !== clk.ss) cards[1].textContent = clk.ss;
-        }
-      }
+      renderPopover();
+      updateClock(popover, clk);
+      const label = popover.querySelector('.nos-pomo-stage-label');
+      const mode = modeShortLabel(state.active ? state.mode : config.mode);
+      const phaseSummary = state.active
+        ? `${mode} · ${tr(`Vòng ${state.cycle_count}`)}${state.phase === 'study' ? ` · ${tr(`${state.cards} lượt ôn`)}` : ''}`
+        : mode;
+      if (label.textContent !== phaseSummary) label.textContent = phaseSummary;
     }
     if (state.active && !state.paused && state.target_seconds > 0 && clk.remaining <= 0 && !completionSent) {
       completionSent = true;
@@ -1046,7 +1319,14 @@
 
   /* ---------- Event Delegation ---------- */
   function handleActionClick(e) {
-    if (e.target.closest('[data-pomo-close]')) { togglePopover(null, false); return; }
+    if (e.target.closest('[data-pomo-close]')) { togglePopover(null, false, true); return; }
+    if (e.target.closest('[data-pomo-reset-colors]')) {
+      config = {...config, colors: {}};
+      themeChanged();
+      sendCommand({op: 'config', values: {colors: {}}});
+      popover.querySelector('[data-pomo-color]')?.focus({preventScroll: true});
+      return;
+    }
     const zenBtn = e.target.closest('[data-pomo-zen]');
     if (zenBtn) {
       zenOpen = zenBtn.dataset.pomoZen === 'open';
@@ -1067,6 +1347,7 @@
       const u = uiBtn.dataset.pomoUi;
       dockCollapsed = false;
       config = {...config, ui_mode: u};
+      returnWidgetMode = '';
       sendCommand({op: 'config', values: {ui_mode: u}});
       renderPopover();
       renderAll();
@@ -1091,8 +1372,8 @@
     if (e.target.closest('[data-dock-corner]')) {
       const order = ['bottom-right', 'bottom-left', 'top-left', 'top-right'];
       const next = order[(order.indexOf(config.widget_corner || 'bottom-right') + 1) % order.length];
-      config = {...config, widget_corner: next};
-      sendCommand({op: 'config', values: {widget_corner: next}});
+      config = {...config, widget_corner: next, widget_position: null};
+      sendCommand({op: 'config', values: {widget_corner: next, widget_position: null}});
       renderAll();
       return;
     }
@@ -1113,6 +1394,12 @@
         payload.mode = config.mode;
         payload.study_minutes = config.study_minutes;
         payload.break_minutes = config.break_minutes;
+        if (preparedStart && opBtn.id === 'nos-pomo-start-btn') {
+          const start = preparedStart;
+          togglePopover(null, false);
+          start({mode: payload.mode, study_minutes: payload.study_minutes, break_minutes: payload.break_minutes});
+          return;
+        }
       }
       sendCommand(payload);
       if (op === 'switch' && payload.phase === 'study') zenOpen = false;
@@ -1122,9 +1409,18 @@
 
   [popover, banner, dockWidget, zenOverlay].forEach(el => el.addEventListener('click', handleActionClick));
 
+  function previewColor(input, save) {
+    const role = input.dataset.pomoColor;
+    if (!Object.hasOwn(COLOR_ROLES, role)) return;
+    config = {...config, colors: {...config.colors, [role]: input.value}};
+    themeChanged();
+    if (save) sendCommand({op: 'config', values: {colors: config.colors}});
+  }
   popover.addEventListener('change', e => {
     const target = e.target;
-    if (target.id === 'nos-pomo-study-min') {
+    if (target.dataset.pomoColor) {
+      previewColor(target, true);
+    } else if (target.id === 'nos-pomo-study-min') {
       const val = clamp(target.value, 1, 180, 25);
       target.value = String(val);
       config = {...config, study_minutes: val};
@@ -1151,7 +1447,9 @@
     }
   });
   popover.addEventListener('input', e => {
-    if (e.target.id === 'nos-pomo-volume') {
+    if (e.target.dataset.pomoColor) {
+      previewColor(e.target, false);
+    } else if (e.target.id === 'nos-pomo-volume') {
       const out = popover.querySelector('#nos-pomo-vol-val');
       if (out) out.textContent = `${e.target.value}%`;
     }
@@ -1159,56 +1457,54 @@
 
   function receive(payload, playCompletion = true) {
     if (!payload) return;
-    const previousConfig = config;
-    const prevActive = state.active;
-    const prevPhase = state.phase;
-    if (payload.config) config = {...DEFAULT_CONFIG, ...payload.config};
+    if (payload.config) {
+      const previousUi = config.ui_mode;
+      config = normalizeConfig(payload.config);
+      if (previousUi !== config.ui_mode) returnWidgetMode = '';
+      themeChanged();
+    }
+    if (FLOAT_UI_MODES.includes(payload.widget_mode)) returnWidgetMode = payload.widget_mode;
     if (typeof payload.float_open === 'boolean') floatOpen = payload.float_open;
     if (payload.state) {
+      if (!state.active && payload.state.active) dockCollapsed = false;
       state = {...DEFAULT_STATE, ...payload.state};
       anchorMs = performance.now();
       completionSent = false;
       if (state.last_event) handleCompletionEvent(state.last_event, playCompletion);
     }
     if (trimDraft && config[customSoundKey(trimDraft.slot)]?.id !== trimDraft.id) closeTrim();
-    if (popoverOpen) {
-      if (prevActive !== state.active || prevPhase !== state.phase || JSON.stringify(previousConfig) !== JSON.stringify(config)) {
-        renderPopover();
-      }
-      if (payload.edit_sound && !trimDialog.open) openTrim(payload.edit_sound);
-    }
     renderAll();
+    if (popoverOpen && payload.edit_sound && !trimDialog.open) {
+      const sound = popover.querySelector('[data-pomo-section="sound"]');
+      if (sound) sound.open = true;
+      openTrim(payload.edit_sound);
+    }
     document.dispatchEvent(new CustomEvent('nos:pomodoro', {detail: {state, config}}));
   }
 
-  // Bootstrap initial state if embedded
-  const bootSource = document.getElementById('nos-review-bootstrap')
-    || document.getElementById('nos-overview-bootstrap')
-    || document.getElementById('nos-dashboard-bootstrap');
-  if (bootSource) {
-    try {
-      const parsed = JSON.parse(bootSource.textContent || '{}');
-      if (parsed.pomodoro) receive(parsed.pomodoro, false);
-      else if (parsed.settings?.pomodoro) receive({config: parsed.settings.pomodoro});
-    } catch {}
-  }
-
-  document.addEventListener('nos:language', () => {
-    renderAll();
-    if (popoverOpen) renderPopover();
-  });
+  renderSurface = () => { themeChanged(); renderAll(); };
+  themeMedia.addEventListener('change', themeChanged);
+  motionMedia.addEventListener('change', themeChanged);
+  document.addEventListener('nos:language', renderAll);
+  if (boot.pomodoro) receive(boot.pomodoro, false);
+  else if (boot.settings?.pomodoro) receive({config: boot.settings.pomodoro});
+  else renderSurface();
 
   setInterval(renderAll, 1000);
-  renderAll();
 
   window.NOSPomodoro = {
     receive,
     open: trigger => togglePopover(trigger, true),
+    prepare(trigger, start) {
+      preparedStart = start;
+      togglePopover(trigger, true);
+    },
     close: () => togglePopover(null, false),
     toggle: trigger => togglePopover(trigger),
     getState: () => ({...state}),
     getConfig: () => ({...config}),
     command: sendCommand,
     playAlert,
+    themeChanged,
   };
 })();

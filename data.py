@@ -199,13 +199,14 @@ def collect_snapshot(col: Any, *, due_tree: Any = None, revision: int | None = N
     yesterday_reviews_full = int(yesterday_data.get("reviews", 0))
     yesterday_correct_full = int(yesterday_data.get("correct", 0))
     previous_retention = round(yesterday_correct_full * 100 / yesterday_reviews_full, 1) if yesterday_reviews_full else None
-    # Compare partial today with the same local clock time yesterday, not a full day.
-    yesterday_start = (end - timedelta(days=2)).timestamp() * 1000
-    yesterday_now = (datetime.now() - timedelta(days=1)).timestamp() * 1000
+    # Compare partial today with the same local clock time yesterday, clamped to yesterday's window.
+    yesterday_start = int((end - timedelta(days=2)).timestamp() * 1000)
+    raw_yesterday_now = int((datetime.now() - timedelta(days=1)).timestamp() * 1000)
+    yesterday_now = max(yesterday_start, min(raw_yesterday_now, today_start_ms))
     previous_reviews, previous_ms = col.db.first(
         "SELECT count(*), coalesce(sum(time), 0) FROM revlog "
         "WHERE id >= ? AND id <= ? AND ease > 0 AND type < 4",
-        int(yesterday_start), int(yesterday_now),
+        yesterday_start, yesterday_now,
     )
     previous_pace = _pace_per_min(int(previous_reviews or 0), int(previous_ms or 0))
     trends = {

@@ -91,6 +91,7 @@
       wallpaperImage.hidden=!imageUrl;
     }
     $('overview-theme-label').textContent=st.theme==='night'?'Chuyển sang kính hoàng hôn':'Chuyển sang kính tối';
+    window.NOSPomodoro?.themeChanged();
   }
 
   function time(milliseconds) {
@@ -178,7 +179,7 @@
     }
     else if (event==='settings') {state.settings=payload;theme();}
   }
-  window.AnkiNOS={receive};
+  window.AnkiNOS={receive,getSettings:()=>state.settings};
 
   function start() {
     if (!state.snapshot?.available || state.started) return;

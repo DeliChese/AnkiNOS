@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="assets/theme.css">
   <link rel="stylesheet" href="assets/layouts.css">
   <link rel="stylesheet" href="assets/custom-ui.css">
+  <link rel="stylesheet" href="assets/custom-ui-tour.css">
 </head>
 <body>
   <div id="nos-app" data-theme="dusk" data-page="home" data-layout="aurora" data-sidebar-side="left">
@@ -94,8 +95,29 @@
 
     <div class="cui-recovery glass" id="cui-recovery" hidden>
       <button type="button" class="icon-button" data-action="page" data-value="home" aria-label="Tổng quan" title="Tổng quan"><svg class="icon"><use href="#i-home"/></svg></button>
-      <button type="button" class="icon-button" data-action="open_custom_ui" aria-label="Mở Custom UI Studio" title="Mở Custom UI Studio"><svg class="icon"><use href="#i-grid"/></svg></button>
+      <button type="button" class="icon-button" data-action="open_custom_ui" aria-label="Thiết kế giao diện" title="Thiết kế giao diện"><svg class="icon"><use href="#i-grid"/></svg></button>
     </div>
+
+    <aside class="cui-tour" id="cui-tour" aria-labelledby="cui-tour-title" hidden>
+      <div class="cui-tour-spotlight" id="cui-tour-spotlight" aria-hidden="true" hidden></div>
+      <section class="cui-tour-card" id="cui-tour-card" tabindex="-1" aria-describedby="cui-tour-copy">
+        <header class="cui-tour-head">
+          <span id="cui-tour-step" data-i18n-skip></span>
+          <button type="button" class="icon-button" id="cui-tour-close" title="Đóng hướng dẫn" aria-label="Đóng hướng dẫn"><svg class="icon small"><use href="#i-close"/></svg></button>
+        </header>
+        <progress id="cui-tour-progress" max="6" value="1" aria-label="Tiến độ hướng dẫn"></progress>
+        <div class="cui-tour-instruction" aria-live="polite" aria-atomic="true">
+          <h2 id="cui-tour-title"></h2>
+          <p id="cui-tour-copy"></p>
+        </div>
+        <button type="button" class="cui-tour-jump" id="cui-tour-jump">Đến mục này</button>
+        <footer class="cui-tour-actions">
+          <button type="button" class="subtle-button" id="cui-tour-skip">Bỏ qua</button>
+          <button type="button" class="subtle-button" id="cui-tour-back">Trước đó</button>
+          <button type="button" class="primary-button" id="cui-tour-next">Tiếp theo</button>
+        </footer>
+      </section>
+    </aside>
 
     <main class="workspace">
       <header class="topbar">
@@ -119,47 +141,55 @@
         </div>
       </header>
 
-      <div class="custom-ui-livebar glass" id="custom-ui-livebar" role="toolbar" aria-label="Thanh chỉnh sửa giao diện trực tiếp" hidden>
-        <div class="custom-ui-livebar-info">
-          <span class="custom-ui-live-dot" aria-hidden="true"></span>
-          <strong>Chỉnh trực tiếp</strong>
-          <span class="custom-ui-livebar-hint" id="cui-live-hint"></span>
-        </div>
-        <div class="custom-ui-livebar-actions">
-          <button type="button" class="subtle-button" id="cui-live-mode-btn">Chế độ: Tự do</button>
-          <button type="button" class="subtle-button" id="cui-live-snap-btn" aria-pressed="true">Hít lưới</button>
-          <button type="button" class="subtle-button" id="cui-live-add-toggle" aria-expanded="false" aria-controls="cui-add-popover">+ Thêm / Khôi phục</button>
-          <button type="button" class="subtle-button" id="cui-live-nav-btn">Sidebar &amp; Menu</button>
-          <button type="button" class="subtle-button" data-action="custom_ui_open_studio">Bảng chi tiết</button>
-          <button type="button" class="subtle-button" data-action="custom_ui_live_cancel">Hủy</button>
-          <button type="button" class="primary-button" data-action="custom_ui_live_save">Lưu bản giao diện</button>
-        </div>
-        <div class="cui-add-popover glass" id="cui-add-popover" hidden>
-          <div class="cui-add-group">
-            <span>Hộp chứa công cụ (Dock / Khay)</span>
-            <div class="cui-add-chips">
-              <button type="button" class="subtle-button" data-cui-live-add="toolbox:dock">+ Thanh công cụ ngang</button>
-              <button type="button" class="subtle-button" data-cui-live-add="toolbox:rail">+ Thanh công cụ dọc</button>
-              <button type="button" class="subtle-button" data-cui-live-add="toolbox:grid">+ Lưới ô công cụ</button>
-              <button type="button" class="subtle-button" data-cui-live-add="toolbox:pill">+ Viên thuốc gọn</button>
+      <dialog id="custom-ui-dialog" class="cui-editor glass" aria-labelledby="cui-title">
+        <header class="cui-editor-head">
+          <span id="cui-move" class="cui-move-grip" tabindex="0" role="group" aria-label="Di chuyển bảng thiết kế" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="Kéo tay nắm hoặc dùng phím mũi tên để di chuyển bảng. Nhấn Home để đặt lại."><span aria-hidden="true">⠿</span></span>
+          <h2 id="cui-title">Thiết kế giao diện</h2>
+          <button type="button" class="icon-button" id="cui-tour-help" aria-controls="cui-tour" title="Xem lại hướng dẫn thiết kế" aria-label="Xem lại hướng dẫn thiết kế"><svg class="icon small"><use href="#i-info"/></svg></button>
+          <button type="button" class="icon-button" id="cui-reset-position" title="Đặt lại vị trí bảng" aria-label="Đặt lại vị trí bảng" hidden><svg class="icon small"><use href="#i-sync"/></svg></button>
+          <button type="button" class="icon-button" id="cui-collapse" aria-expanded="true" aria-controls="cui-editor-body" title="Thu gọn bảng thiết kế" aria-label="Thu gọn bảng thiết kế"><svg class="icon small"><use href="#i-down"/></svg></button>
+          <button type="button" class="icon-button" id="cui-close" title="Hủy thay đổi" aria-label="Hủy thay đổi"><svg class="icon small"><use href="#i-close"/></svg></button>
+        </header>
+        <div id="cui-editor-body">
+          <div class="cui-preset-picker">
+            <label class="cui-field"><span>Bản giao diện</span><select id="cui-presets" class="nos-select"></select></label>
+            <button type="button" class="subtle-button" id="cui-new-preset">Tạo mới</button>
+          </div>
+          <div class="cui-starters" id="cui-starters">
+            <button type="button" class="primary-button" data-cui-start="blank"><svg class="icon small"><use href="#i-plus"/></svg>Bắt đầu trống</button>
+            <button type="button" class="subtle-button" data-cui-start="layout"><svg class="icon small"><use href="#i-layers"/></svg>Từ bố cục có sẵn</button>
+          </div>
+          <div id="cui-compose" hidden>
+            <div class="cui-zones" role="group" aria-label="Vùng chỉnh sửa">
+              <button type="button" data-cui-zone="home" aria-pressed="true">Trang chủ</button>
+              <button type="button" data-cui-zone="topbar" aria-pressed="false">Thanh trên</button>
+              <button type="button" data-cui-zone="nav" aria-pressed="false">Điều hướng</button>
             </div>
-          </div>
-          <div class="cui-add-group">
-            <span>Khối chức năng &amp; tiện ích</span>
-            <div class="cui-add-chips">
-              <button type="button" class="subtle-button" data-cui-live-add="quick_stats">+ Chỉ số hôm nay</button>
-              <button type="button" class="subtle-button" data-cui-live-add="clock">+ Đồng hồ</button>
-              <button type="button" class="subtle-button" data-cui-live-add="memo">+ Ghi chú nhanh</button>
+            <div class="cui-add-row">
+              <select class="nos-select" id="cui-catalog" aria-label="Chọn thành phần"></select>
+              <button type="button" class="primary-button" id="cui-add">Thêm</button>
             </div>
+            <ul class="cui-components" id="cui-components" aria-label="Thành phần trong vùng"></ul>
+            <p class="cui-empty-hint" id="cui-no-components" hidden>Chọn thành phần ở trên để thêm vào vùng này.</p>
+            <div id="cui-inspector" hidden></div>
+            <details class="cui-details" id="cui-zone-settings"><summary>Cài đặt vùng</summary><div id="cui-zone-fields" class="cui-fields"></div></details>
+            <details class="cui-details" id="cui-layout-settings"><summary>Cài đặt bố cục</summary>
+              <div id="cui-layout-fields" class="cui-fields"></div>
+              <div class="cui-preset-actions">
+                <button type="button" class="subtle-button" id="cui-duplicate">Nhân bản</button>
+                <button type="button" class="subtle-button cui-danger-btn" id="cui-delete">Xóa bản này</button>
+              </div>
+            </details>
           </div>
-          <div class="cui-add-group" id="cui-restore-group">
-            <span>Khôi phục phần tử đã tắt</span>
-            <div class="cui-add-chips" id="cui-restore-chips"></div>
-          </div>
+          <footer class="cui-editor-foot">
+            <button type="button" class="subtle-button" id="cui-cancel">Hủy</button>
+            <button type="button" class="primary-button" id="cui-save-apply">Lưu &amp; Áp dụng</button>
+          </footer>
         </div>
-      </div>
+      </dialog>
 
       <div class="cui-stage" id="cui-stage">
+      <div class="cui-empty-stage" id="cui-empty-stage" hidden><button type="button" class="subtle-button"><svg class="icon small"><use href="#i-plus"/></svg>Thêm thành phần</button></div>
       <section class="greeting" aria-labelledby="greeting-title"><div id="greeting-card"><p class="eyebrow" id="today-label">KHÔNG GIAN HỌC TẬP CỦA BẠN</p><h1 id="greeting-title">Chào mừng trở lại <span class="greeting-spark">✦</span></h1><p class="greeting-caption" id="greeting-caption">Mỗi lần ôn tập, một chút tiến bộ.</p></div><button id="goal-card" class="daily-goal glass" data-action="set_goal" title="Đổi mục tiêu học mỗi ngày"><span class="goal-ring" id="goal-ring"><span id="goal-percent">0%</span></span><span><span class="goal-label">Mục tiêu hôm nay</span><strong id="goal-copy">— / 200 lượt ôn</strong></span><svg class="icon small"><use href="#i-chevron"/></svg></button></section>
 
       <div class="home-grid">
@@ -177,7 +207,12 @@
           <p class="study-queue" id="study-queue">Đang đọc lịch học Anki…</p>
           <p class="study-brief" id="study-brief" aria-live="polite"></p>
           <div class="study-actions"><button type="button" id="study-now" class="primary-button" disabled>Học ngay</button>
-            <div class="study-focus-row"><button type="button" id="study-focus" class="subtle-button" disabled>Pomodoro 25/5</button><select id="study-budget" aria-label="Chế độ Pomodoro"><option value="classic" selected>Tiêu chuẩn (25/5)</option><option value="long">Long (50/10)</option><option value="custom">Tùy chỉnh</option><option value="stopwatch">Timer đếm</option></select></div></div>
+            <div class="study-focus-row">
+              <button type="button" id="study-focus" class="subtle-button" disabled>Pomodoro 25/5</button>
+              <select id="study-budget" aria-label="Chế độ Pomodoro"><option value="classic" selected>Tiêu chuẩn (25/5)</option><option value="long">Long (50/10)</option><option value="custom">Tùy chỉnh</option><option value="stopwatch">Timer đếm</option></select>
+              <button type="button" id="study-pomo-setup" class="study-pomo-setup" aria-haspopup="dialog" aria-expanded="false" aria-controls="nos-pomo-popover" aria-label="Đặt giờ Pomodoro" title="Đặt giờ Pomodoro" disabled><svg class="icon small" aria-hidden="true"><use href="#i-clock"/></svg>Đặt giờ</button>
+            </div>
+          </div>
           <button type="button" class="study-link" data-action="library">Chọn bộ thẻ khác</button>
           <details class="study-more"><summary>Cách tính thời gian</summary>
             <p id="study-estimate" aria-live="polite">Bạn có thể bắt đầu ngay khi lịch học sẵn sàng.</p><p id="study-capacity"></p>
@@ -711,12 +746,10 @@
               </div>
 
               <div class="settings-card">
-                <div class="settings-group-title">Bố cục tùy chỉnh của bạn (Custom UI)</div>
-                <p class="theme-help">Dựa trên 6 bố cục có sẵn, tự do kéo thả vị trí khối, thêm hoặc sửa widget rồi lưu thành bản giao diện riêng của bạn.</p>
+                <div class="settings-group-title">Bản giao diện của bạn</div>
                 <div class="cui-appearance-presets" id="cui-appearance-presets"></div>
                 <div class="cui-appearance-actions">
-                  <button type="button" class="primary-button" data-action="open_custom_ui"><svg class="icon small"><use href="#i-grid"/></svg>Mở Custom UI Studio</button>
-                  <button type="button" class="subtle-button" data-action="custom_ui_live_start">Kéo thả trực tiếp</button>
+                  <button type="button" class="primary-button" data-action="open_custom_ui"><svg class="icon small"><use href="#i-grid"/></svg>Thiết kế giao diện</button>
                 </div>
               </div>
 
@@ -780,9 +813,9 @@
                     </select>
                   </label>
                   <label class="settings-field nos-appearance-field">
-                    <span>Tốc độ / Thời lượng <output id="motion-duration-val" for="set-motion-duration" data-i18n-skip>220 ms</output></span>
-                    <input type="range" class="nos-range" id="set-motion-duration" min="120" max="480" step="10" value="220" aria-label="Thời lượng hiệu ứng chuyển trang">
-                    <div class="range-markers"><span>120 ms (Nhanh)</span><span>220 ms</span><span>480 ms (Chậm)</span></div>
+                    <span>Tốc độ / Thời lượng <output id="motion-duration-val" for="set-motion-duration" data-i18n-skip>380 ms</output></span>
+                    <input type="range" class="nos-range" id="set-motion-duration" min="120" max="480" step="10" value="380" aria-label="Thời lượng hiệu ứng chuyển trang">
+                    <div class="range-markers"><span>120 ms (Nhanh)</span><span>480 ms (Chậm)</span></div>
                   </label>
                   <div class="nos-motion-demo">
                     <div class="nos-motion-stage">
@@ -877,6 +910,14 @@
                   <div class="range-markers"><span>20% (Trong suốt)</span><span>60%</span><span>100% (Đặc)</span></div>
                   <p>Chỉ chỉnh độ trong suốt nền hộp chứa thẻ, không thay đổi chữ hay mẫu thẻ gốc của Anki.</p>
                 </div>
+                <label class="settings-field nos-appearance-field">
+                  <span>Chuyển động khi ôn thẻ</span>
+                  <select class="nos-select" id="set-reviewer-motion">
+                    <option value="flip">Lật đáp án · Trượt sang thẻ tiếp theo</option>
+                    <option value="slide">Trượt nhẹ cả hai mặt</option>
+                    <option value="none">Tắt chuyển động thẻ</option>
+                  </select>
+                </label>
               </div>
 
               <div class="settings-card">
@@ -1359,190 +1400,6 @@
       </section>
     </dialog>
 
-    <dialog id="custom-ui-dialog" class="info-modal-dialog cui-modal-dialog" aria-labelledby="cui-title" aria-modal="true">
-      <section class="info-modal-panel glass panel cui-panel">
-        <div class="info-modal-head">
-          <div class="heading-title">
-            <span class="section-icon"><svg class="icon"><use href="#i-grid"/></svg></span>
-            <div>
-              <h2 id="cui-title">Custom UI Studio</h2>
-            </div>
-          </div>
-          <button type="button" class="icon-button" id="cui-close" data-action="close_custom_ui" aria-label="Đóng Custom UI Studio" title="Đóng (Esc)"><svg class="icon"><use href="#i-close"/></svg></button>
-        </div>
-
-        <div class="cui-body">
-          <aside class="cui-sidebar" aria-label="Bản giao diện đã lưu">
-            <div class="cui-sidebar-head">
-              <strong>Bản của bạn</strong>
-              <button type="button" class="subtle-button cui-new-btn" id="cui-new-preset">+ Tạo mới</button>
-            </div>
-            <div class="cui-preset-list" id="cui-preset-list"></div>
-            <button type="button" class="subtle-button cui-use-builtin-btn" id="cui-use-builtin">Dùng bố cục mặc định</button>
-          </aside>
-
-          <div class="cui-editor" id="cui-editor">
-            <div class="guide-tabs cui-tabs" role="tablist" aria-label="Mục tùy biến giao diện">
-              <button type="button" class="guide-tab active" id="cuitab-layout" data-cui-tab="layout" role="tab" aria-selected="true" aria-controls="cuipane-layout">Bố cục</button>
-              <button type="button" class="guide-tab" id="cuitab-blocks" data-cui-tab="blocks" role="tab" aria-selected="false" aria-controls="cuipane-blocks" tabindex="-1">Các khối</button>
-              <button type="button" class="guide-tab" id="cuitab-nav" data-cui-tab="nav" role="tab" aria-selected="false" aria-controls="cuipane-nav" tabindex="-1">Điều hướng</button>
-              <button type="button" class="guide-tab" id="cuitab-toolboxes" data-cui-tab="toolboxes" role="tab" aria-selected="false" aria-controls="cuipane-toolboxes" tabindex="-1">Hộp công cụ</button>
-            </div>
-
-            <div class="cui-tab-pane" id="cuipane-layout" role="tabpanel" aria-labelledby="cuitab-layout">
-              <div class="cui-section">
-                <div class="cui-row-grid">
-                  <label class="cui-field">
-                    <span>Tên bản giao diện</span>
-                    <input type="text" id="cui-name" class="nos-text-input" maxlength="48" placeholder="Ví dụ: Góc học tối giản của tôi">
-                  </label>
-                  <label class="cui-field">
-                    <span>Nền bố cục gốc (6 giao diện)</span>
-                    <select id="cui-base" class="nos-select">
-                      <option value="aurora">Cực quang (Aurora)</option>
-                      <option value="bento">Bento</option>
-                      <option value="dock">Dock nổi</option>
-                      <option value="sidebar">Không gian làm việc (Sidebar)</option>
-                      <option value="zen">Zen</option>
-                      <option value="edges">4 Cạnh (Ảnh nền)</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-            </div>
-
-            <div class="cui-tab-pane" id="cuipane-blocks" role="tabpanel" aria-labelledby="cuitab-blocks" hidden>
-              <div class="cui-section">
-                <div class="cui-section-title">Cấu trúc &amp; tỷ lệ</div>
-                <div class="cui-controls-grid">
-                  <label class="cui-field">
-                    <span>Kiểu sắp xếp</span>
-                    <select id="cui-mode" class="nos-select">
-                      <option value="freeform">Lắp ghép tự do (Kéo thả &amp; Co giãn)</option>
-                      <option value="grid">Lưới tự động (Theo cột)</option>
-                    </select>
-                  </label>
-                  <label class="cui-field">
-                    <span>Số cột (chế độ lưới)</span>
-                    <select id="cui-columns" class="nos-select">
-                      <option value="auto">Theo bố cục gốc</option>
-                      <option value="1">1 cột tập trung</option>
-                      <option value="2">2 cột cân đối</option>
-                    </select>
-                  </label>
-                  <label class="cui-field">
-                    <span>Độ rộng nội dung</span>
-                    <select id="cui-width" class="nos-select">
-                      <option value="compact">Gọn (960px)</option>
-                      <option value="normal">Tiêu chuẩn</option>
-                      <option value="wide">Rộng tối đa</option>
-                    </select>
-                  </label>
-                  <label class="cui-field">
-                    <span>Căn lề lời chào</span>
-                    <select id="cui-greeting-align" class="nos-select">
-                      <option value="default">Theo bố cục gốc</option>
-                      <option value="center">Căn giữa</option>
-                    </select>
-                  </label>
-                  <label class="cui-field">
-                    <span class="cui-field-head"><span>Khoảng cách khối</span><output id="cui-gap-val" for="cui-gap" data-i18n-skip>18 px</output></span>
-                    <input type="range" id="cui-gap" class="nos-range" min="8" max="32" step="2" value="18">
-                  </label>
-                  <label class="cui-field">
-                    <span class="cui-field-head"><span>Bo góc thẻ</span><output id="cui-radius-val" for="cui-radius" data-i18n-skip>22 px</output></span>
-                    <input type="range" id="cui-radius" class="nos-range" min="10" max="30" step="2" value="22">
-                  </label>
-                </div>
-                <div class="cui-toggles-row">
-                  <label class="cui-check"><input type="checkbox" id="cui-snap" checked><span>Hít lưới 12px khi kéo</span></label>
-                  <label class="cui-check"><input type="checkbox" id="cui-show-topbar" checked><span>Hiện thanh trên cùng</span></label>
-                  <label class="cui-check"><input type="checkbox" id="cui-show-greeting" checked><span>Hiện lời chào</span></label>
-                  <label class="cui-check"><input type="checkbox" id="cui-show-goal" checked><span>Hiện mục tiêu ngày</span></label>
-                </div>
-              </div>
-
-              <div class="cui-section">
-                <div class="cui-section-head">
-                  <div>
-                    <div class="cui-section-title">Các khối trên trang chủ</div>
-                    <p class="theme-help" id="cui-geometry-help">Mở Sửa để nhập vị trí, kích thước và lớp hiển thị. Để trống chiều rộng hoặc chiều cao để tự căn.</p>
-                  </div>
-                  <button type="button" class="subtle-button" id="cui-reset-positions">Sắp gọn vị trí</button>
-                </div>
-                <div class="cui-add-bar" role="group" aria-label="Thêm khối widget mới">
-                  <button type="button" class="subtle-button" data-cui-add="toolbox">+ Hộp công cụ</button>
-                  <button type="button" class="subtle-button" data-cui-add="quick_stats">+ Chỉ số hôm nay</button>
-                  <button type="button" class="subtle-button" data-cui-add="clock">+ Đồng hồ</button>
-                  <button type="button" class="subtle-button" data-cui-add="memo">+ Ghi chú nhanh</button>
-                  <button type="button" class="subtle-button" data-cui-add="shortcuts">+ Lối tắt nhanh</button>
-                </div>
-                <div class="cui-blocks-list" id="cui-blocks-list"></div>
-              </div>
-            </div>
-
-            <div class="cui-tab-pane" id="cuipane-nav" role="tabpanel" aria-labelledby="cuitab-nav" hidden>
-              <div class="cui-section">
-                <div class="cui-section-title">Vị trí &amp; kiểu thanh điều hướng (Sidebar / Dock)</div>
-                <p class="theme-help">Đặt thanh điều hướng ở bất kỳ cạnh nào, thả nổi tự do để kéo đi khắp màn hình, hoặc ẩn đi nếu bạn dùng Hộp công cụ riêng.</p>
-                <div class="cui-row-grid">
-                  <label class="cui-field">
-                    <span>Vị trí thanh điều hướng</span>
-                    <select id="cui-nav-placement" class="nos-select">
-                      <option value="default">Theo bố cục gốc</option>
-                      <option value="left">Cạnh trái (Sidebar)</option>
-                      <option value="right">Cạnh phải (Sidebar)</option>
-                      <option value="top">Cạnh trên (Dock ngang)</option>
-                      <option value="bottom">Cạnh dưới (Dock ngang)</option>
-                      <option value="floating">Tự do (Kéo đi mọi nơi)</option>
-                      <option value="hidden">Ẩn thanh điều hướng</option>
-                    </select>
-                  </label>
-                  <label class="cui-field">
-                    <span>Hướng sắp xếp nút</span>
-                    <select id="cui-nav-orientation" class="nos-select">
-                      <option value="auto">Tự động theo vị trí</option>
-                      <option value="vertical">Thanh dọc</option>
-                      <option value="horizontal">Thanh ngang</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div class="cui-section">
-                <div class="cui-section-title">Thứ tự &amp; hiển thị chức năng trên Sidebar / Dock</div>
-                <p class="theme-help">Kéo thả hoặc dùng mũi tên để đổi vị trí từng chức năng, hoặc bấm nút để ẩn/hiện.</p>
-                <div class="cui-nav-list" id="cui-nav-list"></div>
-              </div>
-            </div>
-
-            <div class="cui-tab-pane" id="cuipane-toolboxes" role="tabpanel" aria-labelledby="cuitab-toolboxes" hidden>
-              <div class="cui-section">
-                <div class="cui-section-title">Tạo hộp chứa công cụ tùy chỉnh</div>
-                <p class="theme-help">Tạo nhiều khay chứa công cụ theo phong cách Dock ngang, Sidebar dọc, Lưới ô hoặc Viên thuốc gọn — tự chọn và sắp xếp nút công cụ bên trong, rồi kéo đặt ở bất cứ đâu trên màn hình.</p>
-                <div class="cui-add-bar" role="group" aria-label="Tạo hộp chứa công cụ">
-                  <button type="button" class="subtle-button" data-cui-add-toolbox="dock">+ Thanh ngang (Dock)</button>
-                  <button type="button" class="subtle-button" data-cui-add-toolbox="rail">+ Thanh dọc (Sidebar)</button>
-                  <button type="button" class="subtle-button" data-cui-add-toolbox="grid">+ Lưới ô (Grid)</button>
-                  <button type="button" class="subtle-button" data-cui-add-toolbox="pill">+ Viên thuốc gọn (Pill)</button>
-                </div>
-                <div class="cui-toolboxes-list" id="cui-toolboxes-list"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="info-modal-foot cui-foot">
-          <button type="button" class="subtle-button" id="cui-live-edit">Kéo thả trực tiếp</button>
-          <button type="button" class="subtle-button" id="cui-duplicate">Nhân bản</button>
-          <button type="button" class="subtle-button cui-danger-btn" id="cui-delete">Xóa bản này</button>
-          <span class="toolbar-spacer"></span>
-          <button type="button" class="subtle-button" data-action="close_custom_ui">Đóng</button>
-          <button type="button" class="primary-button" id="cui-save-apply">Lưu &amp; Áp dụng</button>
-        </div>
-      </section>
-    </dialog>
 
     <dialog id="guide-dialog" class="info-modal-dialog guide-modal-dialog" aria-labelledby="guide-title" aria-modal="true">
       <section class="info-modal-panel glass panel">
@@ -1579,8 +1436,8 @@
                 <p>Khối “Bước tiếp theo của bạn” trên Trang chủ gợi ý bộ thẻ ưu tiên và ước lượng thời gian dựa trên tốc độ thực tế 30 ngày của bạn. Bạn có thể thu gọn khối này hoặc Heatmap bất cứ lúc nào để ngắm ảnh nền.</p>
               </article>
               <article class="guide-card">
-                <h3>Tùy biến trang chủ</h3>
-                <p>Trong Custom UI Studio, chọn bố cục rồi thêm các khối và công cụ bạn cần. Dùng Kéo thả trực tiếp để sắp xếp, hoặc mở Sửa trong Các khối để nhập kích thước và vị trí. Bảng chi tiết giữ các thay đổi đang làm. Khi hoàn tất, chọn Lưu &amp; Áp dụng.</p>
+                <h3>Thiết kế giao diện</h3>
+                <p>Mở Thiết kế giao diện và chọn bản trống hoặc bố cục có sẵn. Dùng nút hướng dẫn trên đầu bảng để xem lại từng bước. Kéo tay nắm để dời bảng và ngắm bố cục. Chọn một thành phần để thử màu và hiệu ứng trực tiếp. Trong Cài đặt bố cục, dùng chế độ Tự do để kéo và đổi kích thước trên màn hình rộng. Khi vừa ý, nhấn Lưu &amp; Áp dụng.</p>
               </article>
             </div>
           </div>
@@ -1614,7 +1471,7 @@
             <div class="guide-cards">
               <article class="guide-card">
                 <h3>Đồng hồ Pomodoro 4 chế độ &amp; 4 giao diện</h3>
-                <p>Hỗ trợ Tiêu chuẩn (25/5), Long (50/10), Tùy chỉnh và Timer đếm giờ. Chọn kiểu hiển thị Gọn (Pill), Vòng tròn (Ring), Lật số (Flip) hoặc Thanh Zen siêu mảnh — hoặc tách cửa sổ nổi chạy xuyên các màn hình Anki kèm âm báo hết giờ học và nghỉ.</p>
+                <p>Nhấn Đặt giờ trong Chuẩn bị phiên học để chọn Tiêu chuẩn (25/5), Dài (50/10), Tùy chỉnh hoặc Timer đếm. Chọn Viền để sao ANOS chạy quanh phiên ôn ngược chiều kim đồng hồ khi đếm ngược. Khi rời phiên ôn, kiểu Viền tạm đổi ngẫu nhiên sang Gọn, Vòng tròn hoặc Lật số. Kiểu Nến giữ nguyên khi đổi màn hình và sáp tan theo thời gian còn lại. Bạn có thể kéo trực tiếp đồng hồ nổi, chỉnh màu riêng hoặc tách nó ra cửa sổ riêng.</p>
                 <p>Trong mục Âm thanh báo hết giờ, bấm + để tải MP3, WAV hoặc OGG. Chọn điểm bắt đầu và độ dài tối đa 15 giây, nghe thử rồi lưu đoạn báo. Bấm Cắt âm báo để chỉnh lại.</p>
               </article>
               <article class="guide-card">
@@ -1705,5 +1562,6 @@
   <script src="assets/study-dashboard.js"></script>
   <script src="assets/daily-schedule.js"></script>
   <script src="assets/custom-ui.js"></script>
+  <script src="assets/custom-ui-tour.js"></script>
 </body>
 </html>

@@ -347,6 +347,16 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   #nos-app .topbar { height: 68px; margin-bottom: 21px; }
   #nos-app .wordmark { font-size: 21px; }
   #nos-app .topbar-actions { gap: 9px; }
+}
+@media (max-width: 480px) {
+  #nos-app .wordmark { font-size: 17.5px; }
+  #nos-app .topbar-actions { gap: 4px; }
+  #nos-app .topbar-actions .icon-button { width: 30px; height: 30px; }
+  #nos-app .topbar-actions .topbar-divider { display: none; }
+  #nos-app .avatar-button { gap: 3px; padding: 2px; }
+  #nos-app .avatar { width: 32px; height: 32px; font-size: 12px; }
+}
+@media (max-width: 720px) {
   #nos-app .greeting { align-items: flex-start; margin-bottom: 17px; }
   #nos-app h1 { font-size: 24px; }
   #nos-app .greeting-caption { max-width: 225px; font-size: 11px; }
@@ -906,6 +916,181 @@ html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 1
   border-top: 1px solid var(--edge);
 }
 #nos-app .info-modal-foot button { white-space: normal; }
+
+/* Update notice and release history, independent of the layout designer. */
+#nos-app .update-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--blue) 44%, var(--edge));
+  background: color-mix(in srgb, var(--blue) 14%, var(--surface));
+  overflow: hidden;
+  max-width: 100%;
+}
+#nos-app .update-pill-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 10px;
+  font-size: 11px;
+  color: var(--text);
+  border: 0;
+  border-radius: 0;
+}
+#nos-app .update-pill-open strong {
+  font-weight: 650;
+  color: var(--blue);
+}
+#nos-app .update-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 8px var(--blue);
+  flex-shrink: 0;
+}
+#nos-app .update-pill-dismiss {
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--blue) 24%, var(--edge));
+  border-radius: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#nos-app .update-pill-dismiss:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+/* ── Dedicated Changelog Dialog ───────────────────────────────────────────── */
+#nos-app .changelog-modal-dialog {
+  width: min(760px, calc(100vw - 28px));
+}
+#nos-app .changelog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#nos-app .changelog-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#nos-app .changelog-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: var(--inner);
+  text-align: left;
+  white-space: normal;
+  color: var(--text);
+}
+#nos-app .changelog-card strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+#nos-app .changelog-card p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#nos-app .changelog-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .2px;
+}
+#nos-app .changelog-tag.is-new {
+  background: color-mix(in srgb, var(--blue) 20%, transparent);
+  color: var(--blue);
+  border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent);
+}
+#nos-app .changelog-tag.is-note {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+  border: 1px solid var(--edge);
+}
+#nos-app .changelog-card.is-action {
+  position: relative;
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--blue) 36%, var(--edge));
+  background: color-mix(in srgb, var(--blue) 7%, var(--inner));
+  transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+#nos-app .changelog-card.is-action:hover {
+  transform: translateY(-2px);
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 14%, var(--inner));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--blue) 14%, transparent);
+}
+#nos-app .changelog-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#nos-app .changelog-release {
+  padding: 14px 16px;
+  border-radius: 15px;
+  border: 1px solid var(--edge);
+  background: var(--inner);
+}
+#nos-app .changelog-release-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+#nos-app .changelog-release-head strong {
+  font-size: 14px;
+  font-weight: 680;
+}
+#nos-app .changelog-release ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#nos-app .changelog-mute-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+#nos-app .changelog-mute-toggle input {
+  accent-color: var(--blue);
+}
+#nos-app .changelog-card.is-action::after {
+  content: '↗';
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  color: var(--blue);
+}
+#nos-app .changelog-card strong { padding-right: 20px; }
+#nos-app .changelog-release-head { flex-wrap: wrap; }
+@media (max-width: 780px) {
+  #nos-app .changelog-highlights-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  #nos-app .update-pill-open strong { display: none; }
+}
 
 #nos-app .guide-tabs {
   display: flex;

@@ -9,6 +9,7 @@
   const $=id=>document.getElementById(id), fmt=window.NOSI18n.numberFormat();
   const n=value=>fmt.format(value||0);
   let snapshot=null, support=null, selected='', pomoMode='classic', pending=false, requestAt=-Infinity, revision='';
+  let pomoTiming = '';
   const command=(action,args={})=>window.AnkiNOS?.studioCommand(action,args);
   const allDecks=nodes=>nodes.flatMap(node=>[node,...allDecks(node.children||[])]);
   const queue=deck=>(deck?.new||0)+(deck?.learn||0)+(deck?.review||0);
@@ -76,6 +77,7 @@
     const deck=choose(), available=queue(deck), estimated=deck&&available?estimate(deck):null, minsBudget=modeMinutes();
     $('study-deck').disabled=!deck;
     $('study-now').disabled=$('study-focus').disabled=!available;
+    $('study-pomo-setup').disabled = !available;
     $('study-title').textContent=deck?(String(deck.id)===String(snapshot.settings?.last_study_deck)?'Tiếp tục học':'Sẵn sàng cho phiên học'):'Bắt đầu từ bộ thẻ đầu tiên';
     $('study-queue').textContent=deck?`${n(deck.new)} mới · ${n(deck.learn)} đang học · ${n(deck.review)} cần ôn`:'Tạo hoặc nhập bộ thẻ để bắt đầu.';
     $('study-now').textContent=available?'Học ngay':'Chưa có thẻ sẵn sàng';
@@ -157,15 +159,25 @@
   $('study-deck').addEventListener('change',e=>{selected=e.target.value;render();});
   $('study-budget').addEventListener('change',e=>{
     pomoMode=['classic','long','custom','stopwatch'].includes(e.target.value)?e.target.value:'classic';
-    command('save_ui',{values:{pomodoro:{mode:pomoMode}}});
-    window.NOSPomodoro?.command?.({op:'config',values:{mode:pomoMode}});
+    if (window.NOSPomodoro) window.NOSPomodoro.command({op:'config',values:{mode:pomoMode}});
+    else command('save_ui',{values:{pomodoro:{mode:pomoMode}}});
     render();
   });
   $('study-now').addEventListener('click',()=>command('quick_study',{id:selected}));
-  $('study-focus').addEventListener('click',()=>command('quick_study',{id:selected,pomodoro:{mode:pomoMode}}));
+  const startPomodoro = pomodoro => command('quick_study', {id: selected, pomodoro});
+  $('study-focus').addEventListener('click', () => startPomodoro({mode: pomoMode}));
+  $('study-pomo-setup').addEventListener('click', event => {
+    window.NOSPomodoro?.prepare(event.currentTarget, startPomodoro);
+  });
   document.addEventListener('nos:pomodoro',e=>{
-    const m=e.detail?.config?.mode;
-    if(['classic','long','custom','stopwatch'].includes(m)&&m!==pomoMode){pomoMode=m;render();}
+    const cfg = e.detail?.config;
+    if (!['classic','long','custom','stopwatch'].includes(cfg?.mode)) return;
+    const timing = JSON.stringify([cfg.mode, cfg.study_minutes, cfg.break_minutes]);
+    if (timing !== pomoTiming) {
+      pomoTiming = timing;
+      pomoMode = cfg.mode;
+      render();
+    }
   });
   $('study-notebook').addEventListener('click',()=>command('notebook',{}));
   $('study-insight-scope').addEventListener('change',renderInsights);

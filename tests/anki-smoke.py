@@ -55,6 +55,18 @@ def until(expression, view=None):
     print("DOM diagnostic:", js("({title:document.title,body:document.body.innerText.slice(0,600),native:typeof pycmd,nos:typeof window.AnkiNOS})"), flush=True)
     raise AssertionError("Anki dashboard not ready: " + expression)
 
+def record_reviewer_motion():
+    js("""(() => {
+        const card = document.getElementById('nos-review-card');
+        const animate = card.animate.bind(card);
+        window.nosTestTransitions = [];
+        card.animate = (frames, options) => {
+            window.nosTestTransitions.push({id: options.id, duration: options.duration,
+                hasOpacity: frames.some(frame => Object.hasOwn(frame, 'opacity'))});
+            return animate(frames, options);
+        };
+    })()""")
+
 
 def main():
     base = ROOT / "tests" / ".tmp" / ("anki-" + uuid.uuid4().hex[:10])
@@ -129,6 +141,35 @@ def main():
     assert aqt.mw.addonManager.getConfig("NOS")["profiles"][aqt.mw.pm.name]["layout"] == "aurora"
     assert integration.settings()["theme_overrides"] == {"primary": "#f1c352"}
     js("document.getElementById('appearance-close').click()")
+    js("document.getElementById('layout-toggle').click()")
+    js("document.querySelector('#layout-menu [data-action=open_custom_ui]').click()")
+    until("document.getElementById('custom-ui-dialog').open && document.getElementById('cui-tour')?.hidden === false")
+    js("document.getElementById('cui-tour-skip').click()")
+    until("window.AnkiNOS.getSettings().custom_ui_tour_seen === true")
+    end = time.monotonic() + 5
+    while not integration.settings()["custom_ui_tour_seen"] and time.monotonic() < end:
+        wait(25)
+    assert aqt.mw.addonManager.getConfig("NOS")["profiles"][aqt.mw.pm.name]["custom_ui_tour_seen"] is True
+    js("""(() => {
+        document.querySelector('[data-cui-start=blank]').click();
+        const catalog = document.getElementById('cui-catalog');
+        catalog.value = 'part:memo';
+        catalog.dispatchEvent(new Event('change', {bubbles:true}));
+        document.getElementById('cui-add').click();
+        const input = document.querySelector('#cui-inspector [data-cui-color=surface]');
+        input.value = '#ecf4ff';
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+        document.getElementById('cui-save-apply').click();
+    })()""")
+    until("!document.getElementById('custom-ui-dialog').open")
+    end = time.monotonic() + 5
+    while not integration.settings()["custom_ui_active"] and time.monotonic() < end:
+        wait(25)
+    preset = integration.settings()["custom_ui_presets"][0]
+    assert preset["id"] == integration.settings()["custom_ui_active"]
+    assert preset["blocks"][0]["effects"]["colors"]["surface"] == "#ecf4ff"
+    js("window.NOSCustomUI.deactivate()")
+    until("!document.getElementById('nos-app').hasAttribute('data-custom-ui')")
     # An old import without a thumbnail must never decode its original in the
     # gallery's opening frame. Build its preview asynchronously and retain it.
     from aqt.qt import QImage
@@ -426,13 +467,18 @@ def main():
     assert js("Array.from(document.getElementById('ansbut').childNodes).filter(n=>n.nodeType===3).map(n=>n.nodeValue.trim()).join('')", bottom) == "Hiện đáp án"
     assert js("Array.from(document.querySelector('button[onclick*=\"edit\"]').childNodes).filter(n=>n.nodeType===3).map(n=>n.nodeValue.trim()).join('')", bottom) == "Sửa"
     assert js("Array.from(document.querySelector('button[onclick*=\"more\"]').childNodes).filter(n=>n.nodeType===3).map(n=>n.nodeValue.trim()).join('')", bottom) == "Thêm ⋯"
+    record_reviewer_motion()
     flip_started=time.perf_counter()
     js("(()=>{document.getElementById('ansbut').click();return true})()",bottom)
     until("document.getElementById('qa').textContent.includes('Test answer')")
     until("document.querySelectorAll('button[data-ease]').length === 4",bottom)
     flip_ready_ms=round((time.perf_counter()-flip_started)*1000)
     assert js("window.qFade") == 0
-    assert js("document.getElementById('nos-review-card').getAnimations().length") == 0
+    until("document.getElementById('nos-review-shell').dataset.side === 'answer'")
+    reduced_motion = js("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    assert js("window.nosTestTransitions") == ([] if reduced_motion else [
+        {"id": "nos-review-flip", "duration": 520, "hasOpacity": False},
+    ])
     assert js("getComputedStyle(document.getElementById('nos-review-card')).opacity") == '1'
     assert js("document.querySelector('[data-ease=\"3\"]').hasAttribute('data-nos-ready')",bottom)
     assert js("document.querySelector('[data-ease=\"3\"]').getAttribute('onclick').includes('ease3')",bottom)
@@ -531,11 +577,13 @@ def main():
         launch_note.fields[0] = "Launchpad question " + str(index)
         launch_note.fields[1] = "Real scheduler answer"
         col.add_note(launch_note, launch_id)
-    integration.save_settings({"last_study_deck": str(launch_id), "pomodoro": {"mode": "classic", "ui_mode": "pill"}})
+    integration.save_settings({"last_study_deck": str(launch_id), "pomodoro": {"mode": "classic", "ui_mode": "frame"}})
     aqt.mw.moveToState("deckBrowser")
     until(f"document.querySelector('#study-deck option[value=\"{launch_id}\"]') !== null")
     js(f"(()=>{{const x=document.getElementById('study-deck');x.value='{launch_id}';x.dispatchEvent(new Event('change'));document.getElementById('study-focus').click();return true}})()")
     until("!!window.NOSReview && !!window.NOSPomodoro && !!document.getElementById('qa')")
+    until("document.getElementById('nos-pomo-review-frame')?.hidden === false")
+    until("document.querySelector('#nos-pomo-review-frame .nos-pomo-frame-fill')?.getAttribute('d')")
     assert aqt.mw.state == "review"
     from NOS import pomodoro_ui
     assert pomodoro_ui.pomodoro_store().status()["active"]
@@ -543,12 +591,19 @@ def main():
     assert integration.settings()["last_study_deck"] == str(launch_id)
     pomodoro_ui.pomodoro_store().resume()
     before = pomodoro_ui.pomodoro_store().cards
+    record_reviewer_motion()
     aqt.mw.reviewer._showAnswer()
     aqt.mw.reviewer._answerCard(3)
     end = time.monotonic() + 5
     while pomodoro_ui.pomodoro_store().cards == before and time.monotonic() < end:
         wait(30)
     assert pomodoro_ui.pomodoro_store().cards == before + 1
+    until("document.getElementById('nos-review-shell').dataset.side === 'question' && "
+          "document.getElementById('nos-review-progress').textContent.includes('1')")
+    assert js("window.nosTestTransitions") == ([] if reduced_motion else [
+        {"id": "nos-review-flip", "duration": 520, "hasOpacity": False},
+        {"id": "nos-review-slide", "duration": 450, "hasOpacity": False},
+    ])
     # Verify live reviewer bottom card counts match col.sched.counts() after answering.
     expected_counts = list(col.sched.counts())
     def bottom_js(code):
@@ -607,6 +662,51 @@ def main():
     assert not pomodoro_ui.pomodoro_store().status()["active"]
     aqt.mw.moveToState("deckBrowser")
     until("!!window.NOSStudy && !document.getElementById('study-now').disabled")
+    js("window.NOSPomodoro.command({op:'start',mode:'long'})")
+    until("window.NOSPomodoro.getState().target_seconds === 3000")
+    session_id = pomodoro_ui.pomodoro_store().session_id
+    aqt.mw.moveToState("review")
+    until("document.getElementById('nos-pomo-review-frame')?.hidden === false")
+    with patch.object(pomodoro_ui, "choice", return_value="ring"):
+        aqt.mw.moveToState("deckBrowser")
+        until("document.getElementById('nos-pomo-dock-widget')?.dataset.uiMode === 'ring'")
+    assert pomodoro_ui.pomodoro_store().session_id == session_id
+    assert integration.settings()["pomodoro"]["ui_mode"] == "frame"
+    js("""window.NOSPomodoro.command({op:'config', values:{
+        ui_mode:'candle', colors:{surface:'#edf5ff', text:'#edf5ff', study:'#335588'}
+    }})""")
+    until("document.getElementById('nos-pomo-dock-widget').dataset.uiMode === 'candle'")
+    aqt.mw.moveToState("review")
+    until("document.getElementById('nos-pomo-review-frame')?.hidden === true && "
+          "document.getElementById('nos-pomo-dock-widget')?.dataset.uiMode === 'candle'")
+    aqt.mw.moveToState("deckBrowser")
+    until("document.getElementById('nos-pomo-dock-widget')?.dataset.uiMode === 'candle'")
+    assert pomodoro_ui.pomodoro_store().session_id == session_id
+    assert integration.settings()["pomodoro"]["colors"]["surface"] == "#edf5ff"
+    js("window.NOSPomodoro.command({op:'open_float'})")
+    until("document.getElementById('nos-pomo-dock-widget').hidden")
+    floating = pomodoro_ui._float_dialog
+    assert floating is not None
+    until("document.getElementById('nos-pomo-float-root').dataset.uiMode === 'candle' && "
+          "!document.querySelector('.nos-pomo-float-drag')", floating.web)
+    for ui_mode in ("candle", "ring", "flip", "pill"):
+        js(f"window.NOSPomodoro.command({{op:'config',values:{{ui_mode:'{ui_mode}'}}}})")
+        until(f"document.getElementById('nos-pomo-float-root').dataset.uiMode === '{ui_mode}'", floating.web)
+        assert js("""(() => {
+            const root = document.getElementById('nos-pomo-float-root');
+            return getComputedStyle(document.body).margin === '0px' &&
+              [document.documentElement, document.body, root].every(el =>
+                el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight);
+        })()""", floating.web), f"Detached {ui_mode} must fit in both axes"
+    screen = floating.screen().availableGeometry()
+    floating.move(screen.right() - floating.width() + 1, screen.bottom() - floating.height() + 1)
+    js("window.NOSPomodoro.command({op:'config',values:{ui_mode:'candle'}})")
+    until("document.getElementById('nos-pomo-float-root').dataset.uiMode === 'candle'", floating.web)
+    assert screen.contains(floating.frameGeometry())
+    js("window.NOSPomodoro.command({op:'close_float'})")
+    until("!document.getElementById('nos-pomo-dock-widget').hidden")
+    js("window.NOSPomodoro.command({op:'stop'})")
+    until("!window.NOSPomodoro.getState().active")
     # Exercise the production async export/preview/restore bridge on this profile.
     backup_path = base / "profile.nosbackup"
     integration.save_settings({"theme": "night", "layout": "bento"})
@@ -686,7 +786,7 @@ def main():
     report.update(review_chrome_and_native_ratings=True,delete_cancel_confirm_undo=True,
                   skipped_unused_heatmap_computation=True,overview_ready_ms=overview_ready_ms,review_ready_ms=review_ready_ms)
     report.update(anchored_library_popup=True,parent_to_child_navigation=True,studied_child_separately=True)
-    report.update(native_flip_and_ratings_ms=flip_ready_ms,full_card_animation_removed=True)
+    report.update(native_flip_and_ratings_ms=flip_ready_ms,reviewer_motion_checked=True,full_card_fade_disabled=True)
     report.update(rapid_dashboard_redraw_ms=redraw_times,heatmap_present_after_navigation=True)
     report.update(native_scheduler_queried_once=True,archive_heatmap_loaded_via_native_bridge=True,
                   native_graphs_inline_and_scoped=True,statistics_no_legacy_popup=True)
@@ -695,9 +795,11 @@ def main():
                   create_dialog_stays_open_after_save=True,overview_updates_without_reload=True)
     report.update(calendar_archive_month_navigation=True)
     report.update(shared_profile_theme=True,custom_accent_persisted=True,themed_reviewer_and_native_ratings=True)
+    report.update(designer_tour_persisted=True,designer_color_persisted=True)
     report.update(dashboard_to_native_focus=True,focus_30_minutes=True,focus_summary=True,
         full_backup_roundtrip=True,restore_cancel_preserves_settings=True,restore_creates_recovery=True,
         automatic_native_fallback=True)
+    report.update(pomodoro_review_frame=True,pomodoro_handoff_and_candle=True,pomodoro_colors_persisted=True)
     report.update(tools_menu_without_ankinos=True,command_shortcut_registered=True,
                   backup_available_in_native_mode=True,compatibility_report=True)
     report.update(studio_first_open_js_ms=round(studio_open_ms),studio_legacy_preview_in_background=True,studio_reuses_thumbnails=True)
