@@ -825,10 +825,12 @@ try {
   assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden`),true,'Settings updates must not close a replay');
   await click('#welcome-dismiss');
   assert.equal(await evaluate(`document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().whats_new_seen_version === 'unseen-test'`),true,'Replay must not mark release notes as read');
-  const previousHue = await evaluate(`document.getElementById('welcome-overlay').style.getPropertyValue('--welcome-hue')`);
+  const readMeteorStyles = `Array.from(document.querySelectorAll('.welcome-meteor'), star => star.getAttribute('style')).join('|')`;
+  const previousMeteorStyles = await evaluate(readMeteorStyles);
+  await click('#launcher-toggle');
   await click('#launcher-replay-welcome');
-  assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Launcher must replay welcome without resetting profile');
-  assert.notEqual(await evaluate(`document.getElementById('welcome-overlay').style.getPropertyValue('--welcome-hue')`),previousHue,'Replaying welcome should reseed colors');
+  assert.equal(await evaluate(`!document.getElementById('welcome-overlay').hidden && document.getElementById('launcher').hidden && window.AnkiNOS.getSettings().welcome_dismissed === true`),true,'Launcher must replay welcome without resetting profile');
+  assert.notEqual(await evaluate(readMeteorStyles),previousMeteorStyles,'Replaying welcome should reseed the meteor field');
   await click('#welcome-dismiss');
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),whats_new_seen_version:window.AnkiNOS.getSettings().addon_version}})`);
   await evaluate(`window.AnkiNOS.receive({event:'settings',payload:{...window.AnkiNOS.getSettings(),welcome_dismissed:false}})`);
