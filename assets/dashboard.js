@@ -1728,6 +1728,25 @@
     }
   });
   document.addEventListener('keydown', event => {
+    const welcome = $('welcome-overlay');
+    if (welcome && !welcome.hidden) {
+      // Keep keyboard navigation inside the introductory screen. Do not open
+      // a native settings/commands dialog underneath a visible welcome.
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismissWelcome();
+      } else if (event.key === 'Tab') {
+        const buttons = Array.from(welcome.querySelectorAll('button:not(:disabled)'));
+        const index = buttons.indexOf(document.activeElement);
+        event.preventDefault();
+        buttons[(index < 0 ? (event.shiftKey ? buttons.length - 1 : 0)
+          : (index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length)]?.focus({preventScroll:true});
+      } else if (event.ctrlKey || event.metaKey || event.altKey) {
+        // Only suppress AnkiNOS shortcuts, not normal OS/browser commands.
+        if (['k', ',', 'l'].includes(event.key.toLowerCase())) event.preventDefault();
+      }
+      return;
+    }
     if (event.key === 'Tab' && !$('layout-menu').hidden) closePopups(true);
     if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyL' &&
         !app.querySelector('dialog[open]') && !event.target.closest?.('input,select,textarea,[contenteditable]')) {
@@ -1755,7 +1774,6 @@
       }
       const nestedMenu=!$('add-menu').hidden;
       closePopups(true);$('heat-tooltip').hidden=$('chart-tooltip').hidden=true;
-      if($('welcome-overlay') && !$('welcome-overlay').hidden){event.preventDefault();dismissWelcome();return;}
       if($('image-lightbox-dialog')?.open){event.preventDefault();closeLightbox();}
       if($('about-dialog')?.open){event.preventDefault();closeAbout();}
       if($('changelog-dialog')?.open){event.preventDefault();closeChangelog();}
