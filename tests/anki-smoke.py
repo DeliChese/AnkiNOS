@@ -25,7 +25,7 @@ import aqt
 import aqt.update
 from aqt.addons import AddonsDialog
 from aqt.profiles import ProfileManager, VideoDriver
-from aqt.qt import QEventLoop, QTimer
+from aqt.qt import QByteArray, QEventLoop, Qt, QTimer, sip
 
 aqt.update.check_for_update = lambda: None
 
@@ -375,7 +375,8 @@ def main():
     ]
     stats_insert = "INSERT INTO revlog VALUES (?, ?, 0, ?, 5, 1, 2500, 4000, ?)"
     col.db.executemany(stats_insert, stats_rows)
-    js("(()=>{document.getElementById('stats-toggle').click();return true})()")
+    with patch.object(integration, "refresh", side_effect=AssertionError("Opening Stats should reuse the live dashboard")):
+        integration.open_statistics()
     assert js("document.getElementById('stats-page').hidden") is False
     stats_total = "document.getElementById('stats-review-total').textContent"
     until(f"{stats_total} === '2'")
@@ -484,6 +485,35 @@ def main():
     review_ready_ms=round((time.perf_counter()-review_started)*1000)
     wait(150)
     assert aqt.mw.reviewer.card is not None
+    # Open the real Reviewer notebook, recover after a move outside the screen, and release its WebView on close.
+    from NOS import study_tools_ui
+    js("document.querySelector('[data-nos-review=notebook]').click()")
+    end = time.monotonic() + 5
+    while "workspace" not in study_tools_ui._dialogs and time.monotonic() < end:
+        wait(25)
+    notebook = study_tools_ui._dialogs["workspace"]
+    until("document.getElementById('note-list')?.childElementCount > 0", notebook.web)
+    assert js("window.NOSTool.initial.note_id", notebook.web) == str(aqt.mw.reviewer.card.nid)
+    if sys.platform == "win32":
+        from ctypes import addressof
+        from ctypes.wintypes import MSG
+
+        assert not notebook.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        area = notebook.screen().availableGeometry()
+        notebook.move(area.left() - notebook.width(), area.top() - notebook.height())
+        msg = MSG()
+        msg.message = study_tools_ui._WM_EXITSIZEMOVE
+        notebook.nativeEvent(QByteArray(b"windows_generic_MSG"), sip.voidptr(addressof(msg)))
+        wait(25)
+        assert area.contains(notebook.frameGeometry()), "Notebook must stay within the available work area"
+    editor_value = "Reviewer notebook draft"
+    js(f"document.getElementById('note-title').value = {json.dumps(editor_value)}", notebook.web)
+    notebook.set_minimized(True)
+    notebook.set_minimized(False)
+    assert js("document.getElementById('note-title').value", notebook.web) == editor_value
+    notebook.close()
+    wait(25)
+    assert sip.isdeleted(notebook) and "workspace" not in study_tools_ui._dialogs
     bottom=aqt.mw.bottomWeb
     until("!!document.getElementById('ansbut')",bottom)
     assert js("document.documentElement.dataset.colorTheme",bottom) == "mononoke"

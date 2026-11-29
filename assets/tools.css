@@ -110,6 +110,10 @@ kbd { font: 11px monospace; padding: 2px 6px; background: rgba(255, 255, 255, .1
   border-radius: 18px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
 }
+#nos-tool.tool-frameless.tool-opaque {
+  border-radius: 0;
+  box-shadow: none;
+}
 #nos-tool.is-minimized .tool-window,
 #nos-tool.is-minimized .tool-backdrop {
   display: none !important;
@@ -895,7 +899,7 @@ button.danger:hover {
 }
 #nos-tool.no-motion * { animation: none !important; transition: none !important; }
 @keyframes nos-tool-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
-#nos-tool:not(.no-motion) { animation: nos-tool-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
+#nos-tool:not(.no-motion):not(.tool-opaque) { animation: nos-tool-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
 #nos-tool:not(.no-motion) :is(.note-item, .command-result, button, input, textarea, select) {
   transition: transform 220ms cubic-bezier(.22, 1.15, .36, 1), background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease, filter 200ms ease;
 }

@@ -13,6 +13,7 @@
     document.documentElement.classList.add('tool-frameless');
     root.classList.add('tool-frameless');
   }
+  if(initial.opaque_frameless)root.classList.add('tool-opaque');
   window.NOSTheme.watch(root,()=>initial.settings||{},true);
   const requested=initial.kind||new URLSearchParams(location.search).get('tool');
   const kind=['palette','workspace'].includes(requested)?requested:'workspace';

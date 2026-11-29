@@ -36,7 +36,9 @@
   let reportedKey = '';
   let renderedKey = '';
   let paintingKey = '';
-  let renderEpoch = 0;
+  let paintBatch = null;
+  let paintFrame = 0;
+  const page = $('stats-page');
 
   // Deck chooser & search filter state
   let availableDecks = [];
@@ -1282,13 +1284,24 @@
     return `Đang xem ${base} · ${period === 0 ? 'toàn bộ lịch sử' : '12 tháng'}${native ? '' : ' · Dữ liệu minh họa'}`;
   }
 
+  function resumePainting() {
+    if (!paintBatch || page.hidden || paintFrame) return;
+    if (!native) {
+      paintBatch();
+      return;
+    }
+    paintFrame = requestAnimationFrame(() => {
+      paintFrame = 0;
+      if (!page.hidden) paintBatch?.();
+    });
+  }
+
   function render(payload) {
     activePayload = payload;
     syncToolbarUI();
 
     const sections = buildSections(payload);
     const key = cacheKey();
-    const epoch = ++renderEpoch;
     renderedKey = '';
     paintingKey = key;
     const report = $('stats-report');
@@ -1303,22 +1316,21 @@
       $('stats-loading').textContent = 'Đang vẽ biểu đồ…';
     }
     let offset = 0;
-    const paintBatch = () => {
-      if (epoch !== renderEpoch || key !== cacheKey()) return;
+    paintBatch = () => {
       const end = native ? Math.min(offset + 4, sections.length) : sections.length;
       let markup = '';
       for (; offset < end; offset++) markup += sections[offset].build();
       report.insertAdjacentHTML('beforeend', markup);
       if (offset < sections.length) {
-        requestAnimationFrame(paintBatch);
+        resumePainting();
       } else {
         renderedKey = key;
         paintingKey = '';
+        paintBatch = null;
         $('stats-loading').hidden = true;
       }
     };
-    if (native) requestAnimationFrame(paintBatch);
-    else paintBatch();
+    resumePainting();
   }
 
   const change = (current, previous, comparison) => ({
@@ -1527,7 +1539,7 @@
   function beginRequest(key) {
     loading = true;
     reportedKey = key;
-    ++renderEpoch;
+    paintBatch = null;
     renderedKey = '';
     paintingKey = '';
     activePayload = null;
@@ -1547,6 +1559,7 @@
     if (cache.has(key)) {
       loading = false;
       if (renderedKey !== key && paintingKey !== key) render(cache.get(key));
+      else resumePainting();
       return;
     }
     if (loading && reportedKey === key && !force) return;
@@ -1555,19 +1568,12 @@
       acceptPayload(preview());
       return;
     }
-    if (typeof window.pycmd !== 'function') {
-      loading = false;
-      $('stats-metric-scope').textContent = 'Chưa có dữ liệu';
-      $('stats-loading').textContent = 'Cầu nối Anki chưa sẵn sàng. Nhấn Làm mới để thử lại.';
-      return;
-    }
-    window.pycmd('nos:' + JSON.stringify({
-      action: 'graphs',
+    window.AnkiNOS.studioCommand('graphs', {
       scope: scope(),
       days: days(),
       search: effectiveSearch(),
       request_id: id,
-    }));
+    });
   }
 
   function acceptPayload(payload) {
@@ -1575,6 +1581,7 @@
     if (payload.deck_id) selectedDeckId = String(payload.deck_id);
     selectedDeckName = payload.deck_name || '';
     cache.set(cacheKey(), payload);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
     loading = false;
     if (!$('stats-page').hidden) render(payload);
   }
@@ -1872,7 +1879,7 @@
       if (key === cacheKey() || payload === activePayload) invalidated = true;
     }
     if (!invalidated) return;
-    ++renderEpoch;
+    paintBatch = null;
     renderedKey = '';
     paintingKey = '';
     activePayload = null;
@@ -1903,8 +1910,14 @@
   });
 
   document.addEventListener('nos:language', () => {
-    if (activePayload) render(activePayload);
+    if (!activePayload) return;
+    if (page.hidden) {
+      renderedKey = paintingKey = '';
+      paintBatch = null;
+    } else render(activePayload);
   });
 
   window.NOSStats = { open, reload, receive, refreshMetrics, syncRevision };
+  const initial = window.AnkiNOS?.getSnapshot();
+  if (initial) syncRevision(initial.support_revision, initial.today, initial.selected_deck);
 })();

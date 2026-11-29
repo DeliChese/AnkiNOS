@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import os
+from ctypes.wintypes import MSG
 from pathlib import Path
 import re
 import sys
@@ -12,7 +13,7 @@ from uuid import uuid4
 
 from aqt import dialogs, gui_hooks, mw
 from aqt.operations import QueryOp
-from aqt.qt import QAction, QColor, QDialog, QKeySequence, QPainterPath, QRectF, QRegion, QSizeGrip, Qt, QVBoxLayout, qconnect
+from aqt.qt import QAction, QColor, QDialog, QKeySequence, QPainterPath, QRectF, QRegion, QSizeGrip, Qt, QTimer, QVBoxLayout, qconnect
 from aqt.webview import AnkiWebView
 
 from .i18n import translate as _tr_text
@@ -25,6 +26,7 @@ _installed = False
 _commands_action: QAction | None = None
 GENERAL_DECK_NAME = "Ghi chú chung"
 _TOOL_TITLES = {"palette": "Lệnh nhanh AnkiNOS", "workspace": "Sổ tay AnkiNOS"}
+_WM_EXITSIZEMOVE = 0x0232
 
 
 def _lang() -> str:
@@ -59,6 +61,7 @@ def workspace_store() -> Any:
 class ToolDialog(QDialog):
     def __init__(self, kind: str, did: int | None = None, note: str | None = None, selected_note: str | None = None):
         super().__init__(mw)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.kind, self.profile, self.collection = kind, mw.pm.name, mw.col
         resolved_did: int | None = None
         if did is not None:
@@ -82,12 +85,17 @@ class ToolDialog(QDialog):
                  or os.environ.get("QT_QPA_PLATFORM", "").lower().startswith("wayland"))
         )
         self._use_frameless = kind == "workspace" and not is_wayland
-        self._use_mask = self._use_frameless and sys.platform != "darwin"
+        # Moving a layered QtWebEngine window on Windows can show stale or blank frames.
+        self._opaque_frameless = self._use_frameless and sys.platform == "win32"
+        self._translucent = self._use_frameless and not self._opaque_frameless
+        self._use_mask = self._translucent and sys.platform != "darwin"
+        self._grip = None
+        if self._opaque_frameless:
+            self._fit_timer = QTimer(self)
+            self._fit_timer.setSingleShot(True)
+            self._fit_timer.timeout.connect(self._fit_to_screen)
         if self._use_frameless:
-            # Frameless ANOS window with rounded translucent corners and corner-minimize pocket mode.
             self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-            self.setStyleSheet("QDialog { background: transparent; border: none; }")
             self.resize(1060, 720)
             self.setMinimumSize(210, 56)
         elif kind == "workspace":
@@ -97,10 +105,13 @@ class ToolDialog(QDialog):
         else:
             self.resize(760, 580)
             self.setMinimumSize(360, 400)
+        if self._translucent:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setStyleSheet("QDialog { background: transparent; border: none; }")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.web = AnkiWebView(self)
-        if self._use_frameless:
+        if self._translucent:
             self.web.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.web.setStyleSheet("background: transparent;")
             page = self.web.page()
@@ -112,11 +123,8 @@ class ToolDialog(QDialog):
             self._grip = QSizeGrip(self)
             self._grip.setFixedSize(16, 16)
             self._apply_rounded_mask()
-        else:
-            self._grip = None
-        body = re.search(r"<body[^>]*>(.*?)</body>", (ROOT / "ankios-tools.html").read_text(encoding="utf-8"), re.S).group(1)
-        body = re.sub(r"<script\b[^>]*>.*?</script>", "", body, flags=re.S)
-        from .integration import settings
+        from .integration import _body_template, settings
+        body = _body_template("ankios-tools.html")
         appearance = {
             key: value for key, value in settings().items()
             if key in {"theme", "color_theme", "theme_overrides", "accent", "custom_accent", "text_color", "custom_text_color", "font_family", "blur", "glass_blur", "glass_opacity", "animations", "lite_mode", "language"}
@@ -126,6 +134,7 @@ class ToolDialog(QDialog):
             "kind": kind,
             "native": True,
             "frameless": self._use_frameless,
+            "opaque_frameless": self._opaque_frameless,
             "deck": self.deck_name if self.did is not None else "",
             "deck_id": str(self.did) if self.did is not None else "",
             "note_id": self.note_id,
@@ -137,10 +146,28 @@ class ToolDialog(QDialog):
         self.web.stdHtml(
             body,
             css=[base + "/tools.css", base + "/theme.css"],
-            js=[base + "/i18n.js", base + "/i18n-en.js", base + "/i18n-zh-cn.js", base + "/theme.js", base + "/tools.js", base + "/commands.js", base + "/notebook.js"],
+            js=[base + "/i18n.js", base + "/i18n-en.js", base + "/i18n-zh-cn.js", base + "/theme.js", base + "/tools.js",
+                base + ("/commands.js" if kind == "palette" else "/notebook.js")],
             context=self,
             default_css=False,
         )
+
+    def nativeEvent(self, event_type, message):
+        if (getattr(self, "_opaque_frameless", False)
+                and event_type == b"windows_generic_MSG"
+                and MSG.from_address(int(message)).message == _WM_EXITSIZEMOVE):
+            self._fit_timer.start(0)
+        return super().nativeEvent(event_type, message)
+
+    def _fit_to_screen(self):
+        if self.closed or not self._opaque_frameless or not (screen := self.screen()):
+            return
+        area = screen.availableGeometry()
+        self.resize(min(self.width(), area.width()), min(self.height(), area.height()))
+        x = max(area.x(), min(self.x(), area.x() + area.width() - self.width()))
+        y = max(area.y(), min(self.y(), area.y() + area.height() - self.height()))
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
 
     def _apply_rounded_mask(self):
         if not self._use_mask:
@@ -205,6 +232,7 @@ class ToolDialog(QDialog):
                 self._grip.show()
                 self._grip.move(self.width() - self._grip.width() - 6, self.height() - self._grip.height() - 6)
         self._apply_rounded_mask()
+        self._fit_to_screen()
         self.send("window_state", {"minimized": self.minimized})
 
     def bridge(self, message: str):
@@ -226,7 +254,7 @@ class ToolDialog(QDialog):
             if action == "restore":
                 self.set_minimized(False)
                 return
-            if action == "drag_start":
+            if action == "drag_start" and self._use_frameless:
                 handle = self.windowHandle()
                 if handle is not None and hasattr(handle, "startSystemMove"):
                     handle.startSystemMove()
@@ -407,6 +435,7 @@ class ToolDialog(QDialog):
             self.serial += 1
             if _dialogs.get(self.kind) is self:
                 _dialogs.pop(self.kind, None)
+            self.web.cleanup()
         super().done(result)
 
 
@@ -429,6 +458,7 @@ def _open(kind, did=None, note=None, selected_note=None):
                 if entry:
                     existing.send("note_focus", entry)
         existing.show()
+        existing._fit_to_screen()
         existing.raise_()
         existing.activateWindow()
         return existing
@@ -437,6 +467,7 @@ def _open(kind, did=None, note=None, selected_note=None):
     dialog = ToolDialog(kind, target_did, note, selected_note)
     _dialogs[kind] = dialog
     dialog.show()
+    dialog._fit_to_screen()
     dialog.raise_()
     dialog.activateWindow()
     return dialog

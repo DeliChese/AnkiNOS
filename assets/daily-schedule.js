@@ -29,6 +29,7 @@
   let statusRaw = '';
   let previewMock = null;
   let loadedRevision = null;
+  let needsRender = false;
   const currentRevision = () => window.AnkiNOS?.getSnapshot?.()?.support_revision ?? null;
 
   function fold(text) {
@@ -791,6 +792,8 @@
 
   function render() {
     if (!state?.schedule) return;
+    needsRender = page.hidden;
+    if (needsRender) return;
     renderScopeControls();
     renderOverdue();
     renderToday();
@@ -968,6 +971,7 @@
   });
 
   function open() {
+    if (needsRender) render();
     const rev = currentRevision();
     if (busy || (state && loadedRevision === rev)) return;
     // Reuse the rendered schedule while the latest revision loads.

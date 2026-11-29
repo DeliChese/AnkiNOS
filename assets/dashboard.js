@@ -30,8 +30,11 @@
   let settingsSyncFrame = 0;
   let lastAppliedSettings = '';
   let lastSnapshotAt = 0;
-  let heatmapRevision = 0;
+  let heatmapDataKey = '';
   let libraryRenderedOnce = false;
+  let libraryPaintFrame = 0;
+  let libraryNextRow = 0;
+  const libraryBatchSize = 32;
   let refreshTimer;
   let snapshotPending=false;
   const historyPending=new Set();
@@ -211,6 +214,8 @@
     if(!dialog.open)return;
     closePopups();
     dialog.close();
+    cancelAnimationFrame(libraryPaintFrame);
+    libraryPaintFrame = 0;
     app.classList.remove('library-open');
     $('library-toggle').setAttribute('aria-expanded','false');
     $('library-toggle').classList.remove('popover-active');
@@ -232,15 +237,16 @@
     const dialog=$('library-dialog');
     // Set the final geometry before showModal's first layout/focus pass.
     positionLibrary(true);
+    app.classList.add('library-open');
     if(!dialog.open)dialog.showModal();
     // Reuse the existing DOM on reopen; only rebuild when underlying data changed.
-    renderLibrary(focusDeck);
-    app.classList.add('library-open');
+    renderLibrary(focusDeck, !!focusDeck);
     $('library-toggle').setAttribute('aria-expanded','true');
     $('library-toggle').classList.add('popover-active');
     if(search)$('library-search').focus({preventScroll:true});
     else $('library-close').focus({preventScroll:true});
     if(focusDeck)requestAnimationFrame(()=>{
+      if (!dialog.open) return;
       const row=Array.from($('deck-list').querySelectorAll('[data-deck-id]')).find(node=>node.dataset.deckId===focusDeck);
       if(row){row.scrollIntoView({block:'nearest'});row.classList.add('focused-deck');}
     });
@@ -963,17 +969,20 @@
   }
 
   function renderHeatmap() {
+    if (state.page !== 'home') return;
     if (state.snapshot?.partial) {
+      heatmapKey = '';
       $('heatmap').setAttribute('aria-busy', 'true');
       $('activity-summary').textContent = 'Đang tải lịch sử ôn tập…';
       return;
     }
     const data=state.snapshot||{days:{},today:loadingToday};
-    // O(1) invalidation instead of serializing 365+ historical day objects.
-    const key=JSON.stringify([heatmapRevision,!!state.snapshot,data.today,
+    const key=JSON.stringify([!!state.snapshot,data.today,
       state.period,state.calendar,state.settings.heatmap_day]);
-    if(key===heatmapKey)return;
+    const dataKey = JSON.stringify([data.days, data.history_start_year, data.history_loaded_years]);
+    if(key===heatmapKey && dataKey===heatmapDataKey)return;
     heatmapKey=key;
+    heatmapDataKey=dataKey;
     const target = $('heatmap'), today = parseDate(data.today), anchor=calendarAnchor(), year=anchor.getFullYear(), month=anchor.getMonth();
     const isSunday = (state.settings.heatmap_day || 'monday') === 'sunday';
     const dayNames = isSunday ? ['CN','T2','T3','T4','T5','T6','T7'] : ['T2','T3','T4','T5','T6','T7','CN'];
@@ -1145,13 +1154,29 @@
     </div>`;
   }
 
-  function renderLibrary(branch=null) {
+  function paintLibraryRows(all = false) {
+    cancelAnimationFrame(libraryPaintFrame);
+    libraryPaintFrame = 0;
+    const end = all ? libraryTree.length : Math.min(libraryNextRow + libraryBatchSize, libraryTree.length);
+    if (libraryNextRow < end) {
+      $('deck-list').insertAdjacentHTML('beforeend', libraryTree.slice(libraryNextRow, end).map(deckHTML).join(''));
+      libraryNextRow = end;
+    }
+    if (libraryNextRow < libraryTree.length && $('library-dialog').open) {
+      libraryPaintFrame = requestAnimationFrame(() => paintLibraryRows());
+    }
+  }
+
+  function renderLibrary(branch=null, focusDeck=false) {
     if (!state.snapshot) return;
     // Native startup only indexes the data. Build rows when the library is opened.
     if (!$('library-dialog').open && (native || libraryRenderedOnce)) return;
     const treeKey=JSON.stringify([libraryRevision,state.filter,state.color,state.query,state.sort]);
     const renderKey=JSON.stringify([treeKey,state.settings.view,[...state.expanded],[...state.collapsed]]);
-    if(renderKey===libraryRenderKey)return;
+    if(renderKey===libraryRenderKey){
+      if (focusDeck || (!libraryPaintFrame && libraryNextRow < libraryTree.length)) paintLibraryRows(focusDeck);
+      return;
+    }
     libraryRenderKey=renderKey;
     const sameTree=treeKey===libraryTreeKey;
     if(!sameTree){
@@ -1163,6 +1188,7 @@
     const children=branch&&document.getElementById(`children-${branch}`);
     if(sameTree&&children&&filteredIndex.has(branch)){
       children.parentElement.outerHTML=deckHTML(filteredIndex.get(branch));
+      if (focusDeck) paintLibraryRows(true);
       return;
     }
     const all = allDecks;
@@ -1185,7 +1211,9 @@
     const decks = libraryTree;
     $('deck-section').hidden = state.filter === 'resources' || !decks.length;
     $('deck-list').classList.toggle('grid-view', state.settings.view === 'grid');
-    $('deck-list').innerHTML = decks.map(deckHTML).join('');
+    $('deck-list').replaceChildren();
+    libraryNextRow = 0;
+    paintLibraryRows(focusDeck);
     const visibleCount = nodes => nodes.reduce((sum,node) => sum + 1 + visibleCount(node.visibleChildren || []),0);
     $('deck-result-count').textContent = n(visibleCount(decks));
     const showResources = ['all','resources'].includes(state.filter) && !state.color;
@@ -1263,6 +1291,7 @@
     statsNode.hidden = page !== 'stats';
     dailyNode.hidden = page !== 'daily';
     app.scrollTop=0;
+    if (page === 'home') renderHeatmap();
     if (changed) {
       pageAnimation?.cancel();
       pageAnimation = animatePageEnter(page === 'stats' ? statsNode : page === 'daily' ? dailyNode : homeNode);
@@ -1293,6 +1322,7 @@
   }
 
   function receive({event, payload}) {
+    if (event === 'open_page') { changePage(payload); return; }
     if(event==='daily'){window.NOSDaily?.receive(payload);return;}
     if(event==='study_support'){window.NOSStudy?.receive(payload);return;}
     if(event==='study_support_error'){window.NOSStudy?.error(payload);return;}
@@ -1314,7 +1344,6 @@
       historyPending.delete(year);
       state.snapshot.days={...Object.fromEntries(Object.entries(state.snapshot.days).filter(([date])=>!date.startsWith(`${year}-`))),...days};
       state.snapshot.history_loaded_years=[...new Set([...(state.snapshot.history_loaded_years||[]),year])];
-      heatmapRevision++;
       renderHeatmap();return;
     }
     if(event==='history_error'){
@@ -1346,7 +1375,6 @@
     if (event === 'snapshot') {
       snapshotPending=false;
       lastSnapshotAt = performance.now();
-      heatmapRevision++;
       state.snapshot = payload;
       state.settings = payload.settings || {};
       if (settingsEditor) settingsDraft = {...state.settings, ...pendingSettings};
@@ -1896,15 +1924,18 @@
   const dashboardBootstrap = $('nos-dashboard-bootstrap');
   if (native && dashboardBootstrap) {
     try {
-      const boot = JSON.parse(dashboardBootstrap.textContent);
+      const {open_page: initialPage, ...boot} = JSON.parse(dashboardBootstrap.textContent);
+      window.NOSI18n?.set(boot.settings?.language || 'vi');
       receive({event: 'snapshot', payload: boot});
+      // Let the other page modules install their handlers after DOMContentLoaded.
+      if (initialPage) setTimeout(() => changePage(initialPage), 0);
       if (boot.partial) command('snapshot');
     } catch {
       renderHeatmap();
       command('snapshot');
     }
   } else {
-    renderHeatmap();
+    if (native) renderHeatmap();
     command('snapshot');
   }
   if (native) {

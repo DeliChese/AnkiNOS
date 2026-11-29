@@ -1156,27 +1156,28 @@ def _stats_pdf() -> None:
     )
 
 
-def open_statistics() -> None:
+def _open_dashboard_page(page: str) -> None:
     global _landing_page
+    if mw.state == "deckBrowser" and _live_context is mw.deckBrowser and not _navigating:
+        send("open_page", page)
+        return
+    _landing_page = page
+    if mw.state != "deckBrowser":
+        mw.moveToState("deckBrowser")
+    else:
+        refresh()
+
+
+def open_statistics() -> None:
     if not enabled():
         mw.onStats()
         return
-    _landing_page = "stats"
-    if mw.state != "deckBrowser":
-        mw.moveToState("deckBrowser")
-    else:
-        refresh()
+    _open_dashboard_page("stats")
 
 
 def open_daily_schedule() -> None:
-    global _landing_page
-    if not enabled():
-        return
-    _landing_page = "daily"
-    if mw.state != "deckBrowser":
-        mw.moveToState("deckBrowser")
-    else:
-        refresh()
+    if enabled():
+        _open_dashboard_page("daily")
 
 
 def _stats_error(message: str, request_id: int | None) -> None:
