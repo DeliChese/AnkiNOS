@@ -614,7 +614,7 @@ try {
   await click('[data-action="collapse_launchpad"]');
   assert.equal(await evaluate(`getComputedStyle(document.getElementById('study-launchpad-body')).display!=='none'`),true);
   await click('#brand-about');
-  assert.equal(await evaluate(`document.querySelector('#about-dialog[open] .version-pill')?.textContent`), 'v1.1.0 Beta', 'About must show the current release');
+  assert.equal(await evaluate(`document.querySelector('#about-dialog[open] .version-pill')?.textContent`), 'v1.1.0', 'About must show the current release');
   assert.equal(await evaluate(`document.querySelector('#about-dialog a[href]')?.href`), 'https://github.com/DeliChese/AnkiNOS/issues', 'About must link directly to the Issues page');
   await click('#about-copy-diag');
   assert.equal(await evaluate(`!document.getElementById('toast').hidden && document.getElementById('toast').textContent.includes('hỗ trợ')`),true,'Copy support info must confirm via toast');
@@ -626,12 +626,12 @@ try {
   assert.equal(await evaluate(`!document.getElementById('update-pill').hidden`),true,'Update pill must appear quietly for unseen version');
   await click('#update-pill .update-pill-open');
   assert.equal(await evaluate(`document.getElementById('changelog-dialog').open && document.getElementById('update-pill').hidden`),true,'Clicking update pill must open Changelog and clear pill');
-  assert.equal(await evaluate(`document.querySelector('#changelog-dialog .info-modal-head time')?.dateTime`), '2026-11-29', 'Release overview must show the publication date');
+  assert.equal(await evaluate(`document.querySelector('#changelog-dialog .info-modal-head time')?.dateTime`), '2026-11-30', 'Release overview must show the publication date');
   assert.equal(await evaluate(`!!document.querySelector('#changelog-dialog a[href*="github.com"]')`), false, 'The feedback link belongs in About');
   await click('[data-changelog-tab="history"]');
   assert.equal(await evaluate(`!document.getElementById('cpane-history').hidden`),true,'Changelog tab must show version history');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.changelog-release')).borderTopStyle`), 'solid', 'Release history uses its original card style');
-  assert.equal(await evaluate(`document.querySelector('.changelog-release time')?.dateTime`), '2026-11-29', 'Release history must include the publication date');
+  assert.equal(await evaluate(`document.querySelector('.changelog-release time')?.dateTime`), '2026-11-30', 'Release history must include the publication date');
   await click('[data-changelog-tab="highlights"]');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.changelog-highlights-grid')).display`), 'grid', 'Highlights use the restored card grid');
   await click('[data-changelog-jump="pomodoro"]');

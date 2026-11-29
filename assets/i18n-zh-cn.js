@@ -1244,10 +1244,10 @@
     "Mở rộng bước tiếp theo": "展开下一步",
     "bước tiếp theo": "下一步",
 
-    // ── About dialog (v1.1.0 Beta), Changelog & Custom UI Studio ───────────
+    // ── About dialog, Changelog & Custom UI Studio ───────────
     "Giới thiệu": "关于",
     "Giới thiệu AnkiNOS": "关于 AnkiNOS",
-    "Giới thiệu AnkiNOS (v1.1.0 Beta)": "关于 AnkiNOS (v1.1.0 Beta)",
+    "Giới thiệu AnkiNOS (v1.1.0)": "关于 AnkiNOS (v1.1.0)",
     "Xem điểm mới trong phiên bản này": "查看本版本更新亮点",
     "Ẩn thông báo cập nhật": "隐藏更新提示",
     "Ẩn thông báo": "隐藏提示",
@@ -1256,7 +1256,7 @@
     "Đóng bảng cập nhật": "关闭更新窗口",
     "Mục cập nhật": "更新栏目",
     "Ngày phát hành": "发布日期",
-    "29/11/2026": "2026年11月29日",
+    "30/11/2026": "2026年11月30日",
     "Thiết kế giao diện có hướng dẫn": "带引导的界面设计",
     "Bộ lọc Thống kê Anki": "Anki 统计筛选",
     "Chọn chế độ học, đặt âm báo và theo dõi thời gian học, nghỉ ngay trong phiên ôn hoặc trên cửa sổ nổi.": "选择计时模式和提示音，在复习界面或悬浮窗中记录学习与休息时间。",
@@ -1284,7 +1284,7 @@
     "Không bật popup chắn màn hình khi cập nhật nhiều lần; thay bằng thẻ nhỏ ở thanh trên cùng và cho phép tắt nhắc vĩnh viễn ngay bên dưới.": "更新后不再弹出遮挡屏幕的窗口，改为顶栏轻提示标签，且可在下方随时永久关闭提醒。",
     "Giữ nguyên dữ liệu khi nâng cấp AnkiWeb": "AnkiWeb 升级完整保留数据",
     "Cập nhật không làm mất cấu hình hồ sơ, ảnh nền, Sổ tay, lịch sử Focus hay các bản giao diện tùy chỉnh; tất cả đều tương thích gói sao lưu .nosbackup.": "升级不会丢失配置、壁纸、笔记本、专注历史或自定义布局，且全部支持 .nosbackup 完整备份。",
-    "Bản hiện tại": "当前版本",
+    "Bản cuối": "最终版本",
     "Thêm Custom UI Studio: tùy biến dựa trên 6 bố cục có sẵn, kéo thả sắp xếp trực tiếp hoặc trong bảng, thêm/sửa/xóa widget (Chỉ số hôm nay, Đồng hồ, Ghi chú dán nhanh, Lối tắt) và lưu nhiều bản giao diện riêng.": "新增 Custom UI Studio：基于 6 套布局自由定制，支持主页直接拖拽或面板拖拽排序，增改删小组件（今日指标、时钟、速记便签、快捷入口）并保存多套预设。",
     "Thêm cài đặt lời chào trang chủ tùy chỉnh (hỗ trợ biến {name} và bảo vệ nội dung không bị dịch đè).": "新增自定义主页问候语设置（支持 {name} 变量，自动保护用户输入不被覆盖翻译）。",
     "Tách riêng bảng Cập nhật & Nhật ký thay đổi (Changelog), thay popup chắn màn hình bằng thẻ nhắc nhẹ có thể tắt.": "独立“更新与变更日志 (Changelog)”窗口，以可关闭的轻提示标签替代遮挡式更新弹窗。",
@@ -1539,7 +1539,7 @@
     "Tự động phát hiện bộ thẻ có tỷ lệ nhớ giảm mạnh so với 30 ngày trước hoặc các thẻ bị bấm Quên lặp lại nhiều lần, giúp bạn mở thẳng sang Duyệt thẻ để chỉnh lại nội dung thẻ khó.": "自动发现记忆率较前 30 天明显下降的牌组或多次点击“重来”的难点卡片，并支持一键在浏览器中打开修改。",
     "Gói sao lưu .nosbackup": ".nosbackup 备份包",
     "Vào Cài đặt → Dữ liệu (hoặc hộp thoại Giới thiệu) để xuất tệp .nosbackup chứa toàn bộ cài đặt giao diện, ảnh nền, Sổ tay, lịch sử Focus và Nhật ký lịch ôn. Khi khôi phục, AnkiNOS luôn tự tạo bản dự phòng an toàn trước.": "前往“设置 → 数据”（或“关于”窗口）导出包含全部设置、壁纸、笔记本、专注历史与日程日志的 .nosbackup 文件。恢复前会自动保留安全备份。",
-    "Về AnkiNOS (v1.1.0 Beta)": "关于 AnkiNOS (v1.1.0 Beta)",
+    "Về AnkiNOS (v1.1.0)": "关于 AnkiNOS (v1.1.0)",
     "Đã hiểu": "知道了",
     "Hiểu nhanh ANOS Scheduler — R, Gom thông minh & Dời lịch thật": "快速了解 ANOS Scheduler — R 指数、智能汇总与真实延期",
     "Chỉ số R (Xác suất nhớ)": "R 指数（记忆概率）",
@@ -1629,7 +1629,7 @@
 
     // ── Round 2: Auto-detect language, Welcome overlay, Diagnostics & Native toggle ──
     "Cảm ơn bạn đã sử dụng AnkiNOS": "感谢你使用 AnkiNOS",
-    "Tùy chỉnh giao diện, theo dõi tiến độ và sắp xếp lịch ôn ngay trong Anki.": "在 Anki 中自定义学习界面、查看学习进度并安排复习。",
+    "Đây là bản chính thức cuối cùng của AnkiNOS.": "这是 AnkiNOS 的最后一个正式版本。",
     "Giữ nguyên thẻ học & An toàn trên máy": "保护原卡片与本地隐私",
     "Không sửa nội dung thẻ hay cách Anki tính ngày ôn. Mọi cài đặt và ảnh nền chỉ lưu trên máy bạn, và bạn luôn có thể quay về Anki gốc chỉ với 1 lần bấm.": "绝不修改你的卡片内容或 Anki 原生排程。所有设置与壁纸仅保存在你的电脑本地，随时可一键切回 Anki 原生界面。",
     "Tùy chỉnh không gian học theo ý thích": "按喜好定制学习空间",

@@ -1244,10 +1244,10 @@
     "Mở rộng bước tiếp theo": "Expand your next step",
     "bước tiếp theo": "your next step",
 
-    // ── About dialog (v1.1.0 Beta), Changelog & Custom UI Studio ───────────
+    // ── About dialog, Changelog & Custom UI Studio ───────────
     "Giới thiệu": "About",
     "Giới thiệu AnkiNOS": "About AnkiNOS",
-    "Giới thiệu AnkiNOS (v1.1.0 Beta)": "About AnkiNOS (v1.1.0 Beta)",
+    "Giới thiệu AnkiNOS (v1.1.0)": "About AnkiNOS (v1.1.0)",
     "Xem điểm mới trong phiên bản này": "See what's new in this version",
     "Ẩn thông báo cập nhật": "Dismiss update notice",
     "Ẩn thông báo": "Dismiss notice",
@@ -1256,7 +1256,7 @@
     "Đóng bảng cập nhật": "Close updates dialog",
     "Mục cập nhật": "Update sections",
     "Ngày phát hành": "Release date",
-    "29/11/2026": "November 29, 2026",
+    "30/11/2026": "November 30, 2026",
     "Thiết kế giao diện có hướng dẫn": "Guided layout design",
     "Bộ lọc Thống kê Anki": "Anki statistics filters",
     "Chọn chế độ học, đặt âm báo và theo dõi thời gian học, nghỉ ngay trong phiên ôn hoặc trên cửa sổ nổi.": "Choose a timer mode and alert sounds, then track study and breaks in the reviewer or a floating window.",
@@ -1284,7 +1284,7 @@
     "Không bật popup chắn màn hình khi cập nhật nhiều lần; thay bằng thẻ nhỏ ở thanh trên cùng và cho phép tắt nhắc vĩnh viễn ngay bên dưới.": "No blocking popups after updates; uses a compact topbar pill you can dismiss or mute permanently below.",
     "Giữ nguyên dữ liệu khi nâng cấp AnkiWeb": "Keeps all data on AnkiWeb updates",
     "Cập nhật không làm mất cấu hình hồ sơ, ảnh nền, Sổ tay, lịch sử Focus hay các bản giao diện tùy chỉnh; tất cả đều tương thích gói sao lưu .nosbackup.": "Updating preserves all your profile settings, wallpapers, Notebook, Focus history, and custom UI presets — all included in .nosbackup archives.",
-    "Bản hiện tại": "Current",
+    "Bản cuối": "Final release",
     "Thêm Custom UI Studio: tùy biến dựa trên 6 bố cục có sẵn, kéo thả sắp xếp trực tiếp hoặc trong bảng, thêm/sửa/xóa widget (Chỉ số hôm nay, Đồng hồ, Ghi chú dán nhanh, Lối tắt) và lưu nhiều bản giao diện riêng.": "Added Custom UI Studio: build on any of the 6 layouts, drag and drop blocks directly on Home or inside the studio, add/edit/delete widgets (Today's Stats, Clock, Quick Memo, Shortcuts), and save multiple presets.",
     "Thêm cài đặt lời chào trang chủ tùy chỉnh (hỗ trợ biến {name} và bảo vệ nội dung không bị dịch đè).": "Added custom home greeting setting (supports {name} variable and protects user text from auto-translation).",
     "Tách riêng bảng Cập nhật & Nhật ký thay đổi (Changelog), thay popup chắn màn hình bằng thẻ nhắc nhẹ có thể tắt.": "Separated the Updates & Changelog dialog and replaced blocking startup popups with a dismissible topbar update pill.",
@@ -1539,7 +1539,7 @@
     "Tự động phát hiện bộ thẻ có tỷ lệ nhớ giảm mạnh so với 30 ngày trước hoặc các thẻ bị bấm Quên lặp lại nhiều lần, giúp bạn mở thẳng sang Duyệt thẻ để chỉnh lại nội dung thẻ khó.": "Automatically highlights decks whose retention dropped sharply vs. 30 days ago or cards lapsed repeatedly, letting you open them straight in Browser to refine tough cards.",
     "Gói sao lưu .nosbackup": ".nosbackup Archive",
     "Vào Cài đặt → Dữ liệu (hoặc hộp thoại Giới thiệu) để xuất tệp .nosbackup chứa toàn bộ cài đặt giao diện, ảnh nền, Sổ tay, lịch sử Focus và Nhật ký lịch ôn. Khi khôi phục, AnkiNOS luôn tự tạo bản dự phòng an toàn trước.": "Go to Settings → Data (or About) to export a .nosbackup archive with all UI settings, wallpapers, Notebook, Focus history, and Schedule ledger. Restoring always saves a safety backup first.",
-    "Về AnkiNOS (v1.1.0 Beta)": "About AnkiNOS (v1.1.0 Beta)",
+    "Về AnkiNOS (v1.1.0)": "About AnkiNOS (v1.1.0)",
     "Đã hiểu": "Got it",
     "Hiểu nhanh ANOS Scheduler — R, Gom thông minh & Dời lịch thật": "Quick guide to ANOS Scheduler — R, Smart Catch-up & Real Reschedule",
     "Chỉ số R (Xác suất nhớ)": "R Index (Recall Probability)",
@@ -1629,7 +1629,7 @@
 
     // ── Round 2: Auto-detect language, Welcome overlay, Diagnostics & Native toggle ──
     "Cảm ơn bạn đã sử dụng AnkiNOS": "Thank you for using AnkiNOS",
-    "Tùy chỉnh giao diện, theo dõi tiến độ và sắp xếp lịch ôn ngay trong Anki.": "Customize your workspace, track your progress, and organize your reviews in Anki.",
+    "Đây là bản chính thức cuối cùng của AnkiNOS.": "This is the final official release of AnkiNOS.",
     "Giữ nguyên thẻ học & An toàn trên máy": "Your Cards Stay Untouched & Private",
     "Không sửa nội dung thẻ hay cách Anki tính ngày ôn. Mọi cài đặt và ảnh nền chỉ lưu trên máy bạn, và bạn luôn có thể quay về Anki gốc chỉ với 1 lần bấm.": "Never alters your flashcards or how Anki schedules reviews. Settings and wallpapers stay on your computer, and you can switch back to native Anki in one click.",
     "Tùy chỉnh không gian học theo ý thích": "Make Your Study Space Yours",

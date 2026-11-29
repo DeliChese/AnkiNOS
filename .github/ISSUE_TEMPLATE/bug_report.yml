@@ -14,7 +14,7 @@ body:
       label: Diagnostics (from About → Copy diagnostics) / Thông tin chẩn đoán
       description: Paste the output of "Copy diagnostics" here (or write your OS, Anki version, and AnkiNOS version).
       placeholder: |
-        AnkiNOS: v1.0.0 Beta (1.0.0-beta)
+        AnkiNOS: v1.1.0
         Anki: 25.02 · Qt ... · Python ...
         OS: Windows / macOS / Linux
     validations:

@@ -4,6 +4,8 @@ tests/.tmp/
 
 # User-imported pictures belong to the local Anki installation, never Git.
 user_files/
+# Anki-managed metadata contains local profile settings.
+/meta.json
 AnkiNOS-master-changes.patch
 dist/
 *.ankiaddon

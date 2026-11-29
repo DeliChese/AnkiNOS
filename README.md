@@ -1,4 +1,4 @@
-# AnkiNOS (`v1.1.0 Beta`)
+# AnkiNOS (`v1.1.0`)
 
 **A customizable, glass-style study workspace for Anki Desktop.**
 
@@ -6,11 +6,15 @@
 
 Manage decks, plan reviews, and track progress from one dashboard. Anki renders your flashcards and handles grading and FSRS.
 
-> **Public beta** · Source builds target Anki Desktop 25.02 or later · Tested on Windows with Anki 26.05
+> **Final stable release** · Anki Desktop 25.02 or later · Tested on Windows with Anki 26.05
+>
+> Development ends with v1.1.0. There will be no further official updates. Thank you for using AnkiNOS.
+>
+> **Bản chính thức cuối cùng.** AnkiNOS dừng phát triển tại v1.1.0 và sẽ không có bản cập nhật chính thức nào sau bản này. Cảm ơn bạn đã sử dụng AnkiNOS.
 
 ---
 
-## v1.1.0 Beta · 29/11/2026
+## v1.1.0 · 30/11/2026
 
 - **Pomodoro** adds 25/5, 50/10, custom, and stopwatch modes. The timer works in the reviewer and in a floating window, with separate study and break alerts you can trim.
 - **Pomodoro statistics** show your sessions by week, month, and year. `.nosbackup` includes timer settings, history, and custom alerts.
@@ -38,11 +42,11 @@ Manage decks, plan reviews, and track progress from one dashboard. Anki renders 
 
 ## Installation & Quick Start / Cài đặt & Bắt đầu nhanh
 
-1. Open **Tools → Add-ons → Get Add-ons**, enter code `1007517731`, and restart Anki. The [AnkiWeb listing](https://ankiweb.net/shared/info/1007517731) shows the versions supported by its download.
+1. Download [AnkiNOS-1.1.0.ankiaddon](https://github.com/DeliChese/AnkiNOS/releases/download/v1.1.0/AnkiNOS-1.1.0.ankiaddon). In Anki, open **Tools → Add-ons → Install from file**, select the file, and restart Anki.
 2. Open **Appearance** in the sidebar to personalize the workspace. Select **Apply** to save your changes to the active profile.
 3. Select the **i** icon for the User Guide. The AnkiNOS logo opens **About**, where you can see your installed version and changelog.
 
-If you installed AnkiNOS from AnkiWeb, Anki can notify you when a compatible update is available and automatic add-on checks are enabled. To check on demand, open **Tools → Add-ons → Check for Updates**, select AnkiNOS when it appears, and restart Anki after installing.
+To install the version available on AnkiWeb, open **Tools → Add-ons → Get Add-ons**, enter code `1007517731`, and restart Anki. See compatibility details on the [AnkiWeb listing](https://ankiweb.net/shared/info/1007517731).
 
 AnkiNOS follows Anki's language by default and is available in **English, Tiếng Việt, and 简体中文**. To return to Anki's standard interface, select **Profile → Use native Anki**.
 
@@ -52,10 +56,10 @@ Use `Ctrl+Shift+K` to search the Deck Library, `Ctrl+,` to open AnkiNOS Settings
 
 ---
 
-## Bug Reports, Feedback & Translations / Báo lỗi & Đóng góp
+## Issue history & translations / Lịch sử báo lỗi & bản dịch
 
-- Open **About → Report a bug / Give feedback** or visit [GitHub Issues](https://github.com/DeliChese/AnkiNOS/issues). For a bug report, include your Anki version, what you expected, and the steps to reproduce it.
-- To help with translations, open an issue and see the [translation guide](docs/I18N-GUIDE.md).
+- Browse existing reports and discussions on [GitHub Issues](https://github.com/DeliChese/AnkiNOS/issues).
+- See how the language packs work in the [translation guide](docs/I18N-GUIDE.md).
 
 ---
 
@@ -94,11 +98,9 @@ python tests/anki-smoke.py
 python scripts/build-addon.py --dry-run
 ```
 
-## Publishing updates / Phát hành bản cập nhật
+## Building the release / Đóng gói bản phát hành
 
-1. Set the version in `manifest.json` and update the matching About and Guide text. [Versioning guide](AGENTS.md#versioning--about-policy-for-future-ai-sessions)
-2. Push a new `v<version>` tag on the release commit. The **Package AnkiNOS release** workflow checks the tag against `manifest.json` and produces a downloadable `.ankiaddon` under **Actions**.
-3. Upload that `.ankiaddon` as a new version of the existing AnkiWeb listing `1007517731` and set the supported Anki versions for the upload. Anki offers the update when AnkiWeb provides a compatible package newer than the installed copy. [AnkiWeb listing](https://ankiweb.net/shared/info/1007517731)
+Run `python scripts/build-addon.py` from the `v1.1.0` checkout to build `dist/AnkiNOS-1.1.0.ankiaddon`. The **Package AnkiNOS release** workflow builds the same add-on from the Git tag.
 
 ## License
 

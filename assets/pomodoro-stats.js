@@ -69,6 +69,8 @@
   }
 
   /* ---------- Standalone Offline Preview Dataset ---------- */
+  const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
   const PREVIEW_SESSIONS = (() => {
     const out = [];
     const today = new Date();
@@ -80,7 +82,7 @@
     ];
     for (let i = 0; i < 160; i++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - Math.floor(i * 1.4));
-      const iso = d.toISOString().slice(0, 10) + 'T09:15:00+07:00';
+      const iso = toIso(d) + 'T09:15:00+07:00';
       const m = modes[i % modes.length];
       const dk = decks[i % decks.length];
       const studySec = m === 'long' ? 3000 : m === 'classic' ? 1500 : m === 'custom' ? 2100 : 1800 + (i % 4) * 300;
@@ -114,7 +116,6 @@
 
   function buildPreviewAnalytics() {
     const today = new Date();
-    const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const todayIso = toIso(today);
     const anchor = queryState.anchor ? new Date(queryState.anchor + 'T00:00:00') : new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const period = queryState.period;
